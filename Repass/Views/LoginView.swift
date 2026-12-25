@@ -18,7 +18,7 @@ struct LoginView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if waitingCode { codeStep } else { choice }
-                    if let problem { Text(problem).font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                    if let problem { Text(problem).font(.app(.subheadline)).foregroundStyle(Color.danger).fixedSize(horizontal: false, vertical: true) }
                 }.padding(20)
             }
             .background(Color.page)
@@ -31,7 +31,7 @@ struct LoginView: View {
     }
 
     @ViewBuilder private var choice: some View {
-        Text(L("Войдите, чтобы договориться о цене", "Нархни келишиш учун киринг")).font(.display(.title2)).fixedSize(horizontal: false, vertical: true)
+        PageTitle(L("Войдите, чтобы договориться о цене", "Нархни келишиш учун киринг")).fixedSize(horizontal: false, vertical: true)
         Text(L("Предлагайте цену, смотрите контакты продавца и получайте уведомления об ответе.", "Нарх таклиф қилинг, сотувчи контактларини кўринг ва жавоб ҳақида билдиришнома олинг.")).foregroundStyle(Color.hint)
         Button { run { openURL(try await account.startTelegram()); waitingCode = true } } label: {
             Label(L("Войти через Telegram", "Telegram орқали кириш"), systemImage: "paperplane.fill")
@@ -51,18 +51,18 @@ struct LoginView: View {
         }
         .signInWithAppleButtonStyle(scheme == .dark ? .white : .black).frame(height: 52).clipShape(.capsule)
         Text(L("Уже пользуетесь ботом Repass? Входите через Telegram: ваши объявления и сделки будут здесь.", "Repass ботидан фойдаланасизми? Telegram орқали киринг: эълон ва битимларингиз шу ерда бўлади."))
-            .font(.footnote).foregroundStyle(Color.hint)
+            .font(.app(.footnote)).foregroundStyle(Color.hint)
         Text(.init(L("Входя, вы принимаете [соглашение](\(Links.terms)) и [политику конфиденциальности](\(Links.privacy)).", "Кириш билан [келишув](\(Links.terms)) ва [махфийлик сиёсати](\(Links.privacy))ни қабул қиласиз.")))
-            .font(.footnote).foregroundStyle(Color.hint)
+            .font(.app(.footnote)).foregroundStyle(Color.hint)
     }
 
     @ViewBuilder private var codeStep: some View {
-        Text(L("Введите код из Telegram", "Telegram'даги кодни киритинг")).font(.display(.title2))
+        PageTitle(L("Введите код из Telegram", "Telegram'даги кодни киритинг"))
         Text(L("Нажмите «Старт» в боте Repass. Он пришлёт код и кнопку для возврата сюда.", "Repass ботида «Старт»ни босинг. У код ва бу ерга қайтиш тугмасини юборади.")).foregroundStyle(Color.hint)
         TextField("000000", text: $code)
             .font(.system(size: 32, weight: .bold).monospacedDigit()).multilineTextAlignment(.center)
             .keyboardType(.numberPad).textContentType(.oneTimeCode).focused($typing)
-            .padding(16).background(Color.surface, in: .rect(cornerRadius: 20))
+            .padding(16).background(Color.surface, in: .rect(cornerRadius: 18))
             .accessibilityLabel(L("Код из Telegram", "Telegram'даги код"))
             .onChange(of: code) {
                 let digits = String(code.filter(\.isNumber).prefix(6))

@@ -15,23 +15,23 @@ struct ListingView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ClubTag(club: item.club)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title).font(.subheadline.weight(.medium)).opacity(0.7)
-                    Text(sum(item.price)).font(.display(.title)).minimumScaleFactor(0.6).lineLimit(1)
-                    if let per = item.perMonth { Text(L("≈ \(sum(per)) в месяц", "ойига ≈ \(sum(per))")).font(.subheadline.weight(.medium)) }
+                    Text(item.title).font(.app(.subheadline).weight(.medium)).opacity(0.7)
+                    BigSum(value: item.price)
+                    if let per = item.perMonth { Text(L("≈ \(sum(per)) в месяц", "ойига ≈ \(sum(per))")).font(.app(.subheadline).weight(.medium)) }
                 }
                 .foregroundStyle(Color.ink).padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.lime, in: .rect(cornerRadius: 20))
+                .background(Color.lime, in: .rect(cornerRadius: 18))
 
                 VStack(spacing: 0) { ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     if i > 0 { Divider() }
                     InfoRow(name: row.0, value: row.1)
-                } }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20))
+                } }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18))
 
                 if let c = item.monthCost, let fit = c.fitTotal, let saved = c.saved {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L("Дешевле на \(sum(saved))", "\(sum(saved)) арзонроқ")).font(.headline)
-                        Text(L("Такой же срок в 1Fit стоит примерно \(sum(fit))", "1Fit'да шунча муддат тахминан \(sum(fit)) туради")).font(.subheadline)
-                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.tint, in: .rect(cornerRadius: 20))
+                        Text(L("Дешевле на \(sum(saved))", "\(sum(saved)) арзонроқ")).font(.app(.headline))
+                        Text(L("Такой же срок в 1Fit стоит примерно \(sum(fit))", "1Fit'да шунча муддат тахминан \(sum(fit)) туради")).font(.app(.subheadline))
+                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.tint, in: .rect(cornerRadius: 18))
                 }
                 if item.sold {
                     Text(L("Этот абонемент уже продан.", "Бу абонемент сотилган.")).foregroundStyle(Color.hint)

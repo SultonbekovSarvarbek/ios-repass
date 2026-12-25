@@ -3,7 +3,8 @@ import SwiftUI
 struct CatalogView: View {
     enum Sort: Hashable { case fresh, cheap, long }
     @Environment(Store.self) private var store
-    @State private var path: [Listing] = []
+    @Environment(\.mainTab) private var tab
+    @State private var path = NavigationPath()
     @State private var club = ""
     @State private var city = ""
     @State private var sort = Sort.fresh
@@ -28,7 +29,20 @@ struct CatalogView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(spacing: 12) {
+                    BrandBar {
+                        RoundButton(icon: "bell", name: L("Уведомить о новых", "Янгиларидан хабар бериш")) { showAlerts = true }
+                        RoundButton(icon: onlyFavourites ? "heart.fill" : "heart", name: L("Избранное", "Сараланганлар")) { onlyFavourites.toggle() }
+                    }
+                    HStack(alignment: .center) { PageTitle(L("Абонементы", "Абонементлар")); LangSwitch() }
                     filters
+                    if !onlyFavourites {
+                        Button { tab.wrappedValue = .food } label: {
+                            Banner(title: L("Питание по подписке", "Обуна бўйича овқат"), text: L("Рационы от кухонь-партнёров с доставкой по Ташкенту", "Ҳамкор ошхоналардан рационлар, Тошкент бўйлаб етказиш")) { Image(systemName: "fork.knife").font(.system(size: 22, weight: .medium)) }
+                        }.buttonStyle(.plain)
+                        NavigationLink { SafeDealView() } label: {
+                            Banner(title: L("Безопасная сделка", "Хавфсиз битим"), text: L("Абонемент оформят на вас, или мы вернём деньги", "Абонемент номингизга ўтказилади ёки пулни қайтарамиз")) { Image(systemName: "checkmark.shield").font(.system(size: 24, weight: .medium)) }
+                        }.buttonStyle(.plain)
+                    }
                     if !store.loaded { ProgressView().padding(.top, 80) }
                     else if store.failed && store.listings.isEmpty { Offline { await store.loadCatalog() } }
                     else if shown.isEmpty {
@@ -40,20 +54,15 @@ struct CatalogView: View {
                 }.padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Color.page)
-            .navigationTitle(L("Абонементы", "Абонементлар"))
             .navigationDestination(for: Listing.self) { ListingView(item: $0) }
             .navigationDestination(isPresented: $showAlerts) { AlertsView() }
-            .toolbar {
-                Button { showAlerts = true } label: { Image(systemName: "bell") }.accessibilityLabel(L("Уведомить о новых", "Янгиларидан хабар бериш"))
-                Button { onlyFavourites.toggle() } label: { Image(systemName: onlyFavourites ? "heart.fill" : "heart") }
-                    .accessibilityLabel(L("Избранное", "Сараланганлар"))
-            }
+            .mainPage()
             .refreshable { await store.loadCatalog() }
             .task {
                 if !store.loaded { await store.loadCatalog() }
                 #if DEBUG
                 let id = UserDefaults.standard.integer(forKey: "openListing")
-                if id > 0, path.isEmpty, let x = id == 1 ? store.listings.first : store.listings.first(where: { $0.id == id }) { path = [x] }
+                if id > 0, path.isEmpty, let x = id == 1 ? store.listings.first : store.listings.first(where: { $0.id == id }) { path.append(x) }
                 #endif
             }
         }
@@ -91,10 +100,25 @@ struct CatalogView: View {
 struct Chip: View {
     let text: String, on: Bool
     var body: some View {
-        HStack(spacing: 5) { Text(text); Image(systemName: "chevron.down").font(.caption2.bold()) }
-            .font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 11)
+        HStack(spacing: 5) { Text(text); Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)) }
+            .font(.app(.subheadline).weight(.medium)).padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(on ? Color.onAccent : Color.primary)
-            .background(on ? Color.accent : Color.surface, in: .capsule)
+            .background(on ? Color.accent : Color.surface, in: .capsule).overlay { Capsule().strokeBorder(on ? .clear : Color.line, lineWidth: 1.5) }
+    }
+}
+
+/// RU / UZ beside the title.
+struct LangSwitch: View {
+    @AppStorage("lang") private var lang = Lang.initial
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(["ru", "uz"], id: \.self) { code in
+                Button { lang = code } label: {
+                    Text(code.uppercased()).font(.app(.footnote).weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
+                        .foregroundStyle(lang == code ? Color.onAccent : Color.primary).background(lang == code ? Color.accent : .clear, in: .capsule).contentShape(.capsule)
+                }.buttonStyle(.plain).accessibilityLabel(code == "ru" ? "Русский" : "Ўзбекча").accessibilityAddTraits(lang == code ? .isSelected : [])
+            }
+        }.padding(3).background(Color.surface, in: .capsule).fixedSize()
     }
 }
 
@@ -117,7 +141,7 @@ struct ClubTag: View {
                 else if Names.clubs[club] != nil { Image("club-\(club)").resizable().scaledToFill() }
                 else { Color.line }
             }.frame(width: 24, height: 24).clipShape(.circle).accessibilityHidden(true)
-            Text(Names.club(club)).font(.subheadline.weight(.semibold))
+            Text(Names.club(club)).font(.app(.subheadline).weight(.semibold))
         }
     }
 }
@@ -130,8 +154,8 @@ struct TicketShape<Main: View>: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) { main }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(money(price)).font(.display(.title3)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(L("сум", "сўм")).font(.caption).foregroundStyle(Color.hint)
+                Text(money(price)).font(.display(.callout)).tracking(-0.15).lineLimit(1).minimumScaleFactor(0.7)
+                Text(L("сум", "сўм")).font(.app(.caption)).foregroundStyle(Color.hint)
             }
             .padding(.horizontal, 14).frame(width: 132, alignment: .trailing).frame(maxHeight: .infinity)
             .overlay(alignment: .leading) {
@@ -142,7 +166,7 @@ struct TicketShape<Main: View>: View {
         .background(Color.surface)
         .overlay(alignment: .topTrailing) { notch.offset(x: -125, y: -7) }
         .overlay(alignment: .bottomTrailing) { notch.offset(x: -125, y: 7) }
-        .clipShape(.rect(cornerRadius: 20)).contentShape(.rect)
+        .clipShape(.rect(cornerRadius: 18)).contentShape(.rect)
     }
     private var notch: some View { Circle().fill(Color.page).frame(width: 14, height: 14) }
     private struct Line: Shape {
@@ -155,9 +179,9 @@ struct Ticket: View {
     var body: some View {
         TicketShape(price: item.price) {
             ClubTag(club: item.club)
-            Text(item.title).font(.headline)
+            Text(item.title).font(.app(.headline))
             Text([Names.city(item.city), item.end.map { L("до \(Day.text($0))", "\(Day.text($0)) гача") }].compactMap { $0 }.joined(separator: " · "))
-                .font(.footnote).foregroundStyle(Color.hint)
+                .font(.app(.footnote)).foregroundStyle(Color.hint)
             if item.sold { Badge(text: L("Продано", "Сотилди"), lime: false) }
             else if let saving = item.monthCost?.saving { Badge(text: L("Выгода \(saving)%", "\(saving)% фойда"), lime: true) }
         }
@@ -168,7 +192,7 @@ struct Ticket: View {
 struct Badge: View {
     let text: String, lime: Bool
     var body: some View {
-        Text(text).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 4)
+        Text(text).font(.app(.caption).weight(.medium)).padding(.horizontal, 10).padding(.vertical, 4)
             .foregroundStyle(lime ? Color.ink : Color.primary).background(lime ? Color.lime : Color.page, in: .capsule)
     }
 }

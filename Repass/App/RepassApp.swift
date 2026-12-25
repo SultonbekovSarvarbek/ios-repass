@@ -27,20 +27,86 @@ struct RepassApp: App {
     }
 }
 
-struct RootView: View {
-    enum Tab: String { case catalog, food, deals, mine, more }
+enum MainTab: String, CaseIterable {
+    case catalog, food, deals, mine, more
+    var name: String {
+        switch self {
+        case .catalog: L("Каталог", "Каталог")
+        case .food: L("Питание", "Овқатланиш")
+        case .deals: L("Сделки", "Битимлар")
+        case .mine: L("Мои", "Менинг")
+        case .more: L("Ещё", "Яна")
+        }
+    }
+    var icon: String {
+        switch self {
+        case .catalog: "text.alignleft"
+        case .food: "fork.knife"
+        case .deals: "bubble.left"
+        case .mine: "folder"
+        case .more: "ellipsis"
+        }
+    }
+}
+extension EnvironmentValues { @Entry var mainTab: Binding<MainTab> = .constant(.catalog) }
+
+struct TabMenu: View {
+    @Environment(\.mainTab) private var tab
     @Environment(Account.self) private var account
-    @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .catalog
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(MainTab.allCases, id: \.self) { t in
+                let on = t == tab.wrappedValue
+                Button { tab.wrappedValue = t } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: t.icon).font(.system(size: 18, weight: .medium)).frame(width: 54, height: 28)
+                            .foregroundStyle(on ? Color.ink : Color.hint).background(on ? Color.lime : .clear, in: .capsule)
+                            .overlay(alignment: .topTrailing) {
+                                if t == .deals && account.waiting > 0 {
+                                    Text("\(account.waiting)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 5)
+                                        .frame(minWidth: 18, minHeight: 18).background(Color.danger, in: .capsule).offset(x: -4, y: -4)
+                                }
+                            }
+                        Text(t.name).font(.custom("Onest", fixedSize: 11).weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    }.foregroundStyle(on ? Color.primary : Color.hint).frame(maxWidth: .infinity).frame(height: 62).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(t.name)
+                .accessibilityValue(t == .deals && account.waiting > 0 ? "\(account.waiting)" : "").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .background { Color.surface.ignoresSafeArea(edges: .bottom) }
+        .overlay(alignment: .top) { Color.line.frame(height: 1) }
+    }
+}
+extension View {
+    /// One of the five first pages: its own header instead of the system bar, the menu below.
+    func mainPage() -> some View {
+        toolbar(.hidden, for: .navigationBar).safeAreaInset(edge: .bottom, spacing: 0) { TabMenu() }.background(Color.page)
+    }
+}
+
+struct RootView: View {
+    @Environment(Account.self) private var account
+    @State private var tab = MainTab(rawValue: UserDefaults.standard.string(forKey: "startTab") ?? "") ?? .catalog
+
+    init() {
+        // the system bar of the opened pages, in the same letters as the titles
+        if let title = UIFont(name: Lang.current == "uz" ? "Onest-Bold" : "Unbounded-Regular_Bold", size: Lang.current == "uz" ? 17 : 14.5) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: title]
+        }
+    }
 
     var body: some View {
         @Bindable var account = account
         TabView(selection: $tab) {
-            CatalogView().tabItem { Label(L("Абонементы", "Абонементлар"), systemImage: "ticket") }.tag(Tab.catalog)
-            FoodView().tabItem { Label(L("Питание", "Овқатланиш"), systemImage: "fork.knife") }.tag(Tab.food)
-            DealsView().tabItem { Label(L("Сделки", "Битимлар"), systemImage: "bubble.left.and.bubble.right") }.badge(account.waiting).tag(Tab.deals)
-            PassesView().tabItem { Label(L("Мои", "Менинг"), systemImage: "calendar") }.tag(Tab.mine)
-            MoreView().tabItem { Label(L("Ещё", "Яна"), systemImage: "ellipsis") }.tag(Tab.more)
+            CatalogView().toolbar(.hidden, for: .tabBar).tag(MainTab.catalog)
+            FoodView().toolbar(.hidden, for: .tabBar).tag(MainTab.food)
+            DealsView().toolbar(.hidden, for: .tabBar).tag(MainTab.deals)
+            PassesView().toolbar(.hidden, for: .tabBar).tag(MainTab.mine)
+            MoreView().toolbar(.hidden, for: .tabBar).tag(MainTab.more)
         }
+        .environment(\.mainTab, $tab)
+        .font(.app(.body))
         .sheet(isPresented: $account.askLogin) { LoginView() }
         #if DEBUG
         .task {

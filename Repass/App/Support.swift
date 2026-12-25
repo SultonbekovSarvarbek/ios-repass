@@ -75,6 +75,7 @@ extension Color {
     static let hint = pair(0x5B6472, 0x93A0B4)
     static let line = pair(0xD6D3CB, 0x24344B)
     static let tint = pair(0xCDF5B8, 0x0B2A1C)
+    static let danger = pair(0xC2362B, 0xFF7466)
     static let accent = pair(0x000D1F, 0x4EE40C)
     static let onAccent = pair(0x4EE40C, 0x000D1F)
 }
@@ -84,14 +85,24 @@ private extension UIColor {
     }
 }
 extension Font {
-    /// Titles and prices: the same font as everything else, only bold.
-    static func display(_ style: Font.TextStyle) -> Font { .system(style).weight(.bold) }
+    /// Titles and prices, as in the bot's Mini App: Unbounded.
+    /// It has no Uzbek Қ, Ғ, Ҳ: a text with one of them is set in bold Onest whole, not letter by letter.
+    static func display(_ style: Font.TextStyle, for text: String = "") -> Font {
+        let size: CGFloat = switch style { case .largeTitle: 34; case .title: 28; case .title2: 22; case .title3: 17; default: 14.5 }
+        return .custom(lacks(text) ? "Onest" : "Unbounded", size: size, relativeTo: style).weight(.bold)
+    }
+    static func lacks(_ text: String) -> Bool { text.contains { "ҚқҒғҲҳ".contains($0) } }
+    /// Everything else: Onest, in the Mini App's sizes.
+    static func app(_ style: Font.TextStyle) -> Font {
+        let size: CGFloat = switch style { case .subheadline: 14.5; case .footnote: 13.5; case .caption: 12; case .caption2: 11; default: 16 }
+        return .custom("Onest", size: size, relativeTo: style).weight(style == .headline ? .semibold : .regular)
+    }
 }
 
 struct MainButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity).padding(.vertical, 15).padding(.horizontal, 18)
+        configuration.label.font(.app(.headline)).multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 28).padding(.vertical, 12).padding(.horizontal, 20)
             .background(Color.accent, in: .capsule).foregroundStyle(Color.onAccent)
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
@@ -99,14 +110,16 @@ struct MainButton: ButtonStyle {
 extension View {
     func card(_ padding: CGFloat = 16) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: .rect(cornerRadius: 20))
+            .background(Color.surface, in: .rect(cornerRadius: 18))
     }
 }
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+        Text(text.uppercased()).font(.app(.caption).weight(.semibold)).tracking(1).foregroundStyle(Color.hint)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12).padding(.horizontal, 4).padding(.bottom, -4)
+            .accessibilityLabel(text)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -121,19 +134,76 @@ struct InfoRow: View {
         .padding(.vertical, 11).accessibilityElement(children: .combine)
     }
 }
-/// The steps of a purchase: numbered, one card.
+/// The steps of a purchase: numbered, one card, a line between them.
 struct Steps: View {
     let items: [String]
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, text in
-                HStack(alignment: .top, spacing: 12) {
-                    Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(Color.ink)
-                        .frame(width: 26, height: 26).background(Color.lime, in: .circle)
-                    Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.top, 3)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1).").font(.app(.body).weight(.bold)).monospacedDigit().frame(width: 22, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if i > 0 { Color.line.frame(height: 1) }
+                        Text(text).fixedSize(horizontal: false, vertical: true).padding(.vertical, 10)
+                    }
                 }.accessibilityElement(children: .combine)
             }
-        }.card()
+        }.padding(.horizontal, 14).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background(Color.surface, in: .rect(cornerRadius: 18))
+    }
+}
+/// The logo and the name over each of the five pages, as in the Mini App; round buttons on the right.
+struct BrandBar<Buttons: View>: View {
+    @ViewBuilder var buttons: Buttons
+    var body: some View {
+        HStack(spacing: 11) {
+            Image("Mark").resizable().scaledToFit().padding(6).frame(width: 40, height: 40).background(.white, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
+            Text("Repass").font(.display(.title3)).tracking(-0.3)
+            Spacer()
+            buttons
+        }.padding(.top, 8).padding(.bottom, 6)
+    }
+}
+struct RoundButton: View {
+    let icon: String, name: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 17, weight: .medium)).frame(width: 42, height: 42)
+                .background(Color.surface, in: .circle).overlay { Circle().strokeBorder(Color.line, lineWidth: 1) }.contentShape(.circle)
+        }.buttonStyle(.plain).accessibilityLabel(name)
+    }
+}
+struct PageTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.display(.title2, for: text)).tracking(-0.45).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+    }
+}
+/// The sum on the lime card: a big number, the currency small beside it.
+struct BigSum: View {
+    let value: Int
+    var body: some View {
+        (Text(money(value)).font(.display(.title)).tracking(-0.8) + Text(" " + L("сум", "сўм")).font(.app(.subheadline).weight(.medium)).foregroundStyle(Color.ink.opacity(0.66)))
+            .minimumScaleFactor(0.6).lineLimit(1)
+    }
+}
+/// A way to another part of the app: an outlined card with a picture or an icon.
+struct Banner<Picture: View>: View {
+    let title: String, text: String
+    @ViewBuilder let picture: Picture
+    var body: some View {
+        HStack(spacing: 12) {
+            picture.frame(width: 56, height: 56).background(Color.tint).clipShape(.rect(cornerRadius: 14)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.app(.headline))
+                Text(text).font(.app(.footnote)).foregroundStyle(Color.hint)
+            }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.hint).accessibilityHidden(true)
+        }
+        .padding(16).background(Color.surface, in: .rect(cornerRadius: 18))
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.accent, lineWidth: 1.5) }.contentShape(.rect)
     }
 }
 struct Remote: View {

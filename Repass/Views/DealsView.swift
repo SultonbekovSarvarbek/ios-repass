@@ -7,6 +7,8 @@ struct DealsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    BrandBar {}
+                    PageTitle(L("Сделки", "Битимлар"))
                     if !account.signedIn {
                         NeedLogin(title: L("Ваши сделки", "Битимларингиз"), icon: "bubble.left.and.bubble.right",
                                   text: L("Предложите продавцу свою цену. Ответ и сделка появятся здесь.", "Сотувчига ўз нархингизни таклиф қилинг. Жавоб ва битим шу ерда кўринади.")).padding(.top, 40)
@@ -25,9 +27,9 @@ struct DealsView: View {
                             NavigationLink { OfferView(id: o.id) } label: { DealRow(listing: o.listing, side: o.side, price: o.price, status: Say.status(offer: o), waiting: o.waiting) }.buttonStyle(.plain)
                         }
                     }
-                }.padding(.horizontal, 16).padding(.bottom, 24)
+                }.frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Color.page).navigationTitle(L("Сделки", "Битимлар"))
+            .mainPage()
             .refreshable { await account.refresh() }
             .task { await account.refresh() }
         }
@@ -40,8 +42,8 @@ struct DealRow: View {
     var body: some View {
         TicketShape(price: price) {
             ClubTag(club: listing.club)
-            Text(listing.title).font(.headline)
-            Text(side == "seller" ? L("Вы продаёте", "Сиз сотяпсиз") : L("Вы покупаете", "Сиз сотиб оляпсиз")).font(.footnote).foregroundStyle(Color.hint)
+            Text(side == "seller" ? L("Вы продаёте", "Сиз сотяпсиз") : L("Вы покупаете", "Сиз сотиб оляпсиз")).font(.app(.headline))
+            Text(L("Объявление №\(listing.id) · \(Names.city(listing.city))", "№\(listing.id) эълон · \(Names.city(listing.city))")).font(.app(.footnote)).foregroundStyle(Color.hint)
             Badge(text: status, lime: waiting)
         }.accessibilityElement(children: .combine)
     }
@@ -103,13 +105,24 @@ private struct Head: View {
     let listing: Listing, caption: String, price: Int
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { ClubTag(club: listing.club); Spacer(); Text("№\(listing.id)").font(.subheadline).foregroundStyle(Color.hint) }
+            HStack { ClubTag(club: listing.club); Spacer(); Text("№\(listing.id)").font(.app(.subheadline)).foregroundStyle(Color.hint) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(caption).font(.subheadline.weight(.medium)).opacity(0.7)
-                Text(sum(price)).font(.display(.title)).minimumScaleFactor(0.6).lineLimit(1)
-                Text(listing.title).font(.subheadline.weight(.medium))
-            }.foregroundStyle(Color.ink).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(Color.lime, in: .rect(cornerRadius: 20))
+                Text(caption).font(.app(.subheadline).weight(.medium)).opacity(0.7)
+                BigSum(value: price)
+                Text(listing.title).font(.app(.subheadline).weight(.medium))
+            }.foregroundStyle(Color.ink).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(Color.lime, in: .rect(cornerRadius: 18))
         }
+    }
+}
+
+/// Whose move it is and what to do, on a light green card.
+struct Callout: View {
+    let title: String, status: String, text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(title) · \(status)").font(.app(.headline))
+            Text(text).font(.app(.subheadline)).fixedSize(horizontal: false, vertical: true)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.tint, in: .rect(cornerRadius: 18)).accessibilityElement(children: .combine)
     }
 }
 
@@ -121,26 +134,25 @@ struct ContactCard: View {
     @Environment(\.openURL) private var openURL
     private var phone: URL? { contact.phone.flatMap { $0.isEmpty ? nil : URL(string: "tel:" + $0.filter { "+0123456789".contains($0) }) } }
     private var chat: URL? { contact.username.flatMap { $0.isEmpty ? nil : URL(string: "https://t.me/\($0)") } }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.footnote).foregroundStyle(Color.hint)
-                Text(contact.name?.isEmpty == false ? contact.name! : L("Без имени", "Исмсиз")).font(.headline)
-                if phone != nil { Text(contact.phone!).font(.subheadline).textSelection(.enabled) }
-            }
-            HStack(spacing: 10) {
+    @ViewBuilder var body: some View {
+        SectionTitle(title)
+        VStack(spacing: 0) {
+            InfoRow(name: L("Имя", "Исм"), value: contact.name?.isEmpty == false ? contact.name! : L("Без имени", "Исмсиз"))
+            if phone != nil { Divider(); InfoRow(name: L("Телефон", "Телефон"), value: contact.phone!).textSelection(.enabled) }
+            if chat != nil { Divider(); InfoRow(name: "Telegram", value: "@" + contact.username!) }
+            if phone != nil || chat != nil { HStack(spacing: 10) {
                 if let phone { button(L("Позвонить", "Қўнғироқ"), "phone.fill", "call", phone) }
-                if let chat { button("Telegram", "paperplane.fill", "telegram", chat) }
-            }
+                if let chat { button(L("Написать", "Ёзиш"), "paperplane.fill", "telegram", chat) }
+            }.padding(.vertical, 12) }
             if phone == nil && chat == nil {
-                Text(L("Написать можно через бота Repass в Telegram.", "Telegram'даги Repass боти орқали ёзиш мумкин.")).font(.footnote).foregroundStyle(Color.hint)
+                Text(L("Написать можно через бота Repass в Telegram.", "Telegram'даги Repass боти орқали ёзиш мумкин.")).font(.app(.footnote)).foregroundStyle(Color.hint).padding(.bottom, 12)
             }
-        }.card()
+        }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18))
     }
     private func button(_ text: String, _ icon: String, _ action: String, _ url: URL) -> some View {
         Button { if let listing { account.tapped(action, listing: listing) }; openURL(url) } label: {
-            Label(text, systemImage: icon).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                .background(Color.page, in: .capsule).foregroundStyle(Color.primary)
+            Label(text, systemImage: icon).font(.app(.subheadline).weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(Color.tint, in: .capsule).foregroundStyle(Color.primary)
         }.buttonStyle(.plain)
     }
 }
@@ -152,8 +164,9 @@ struct SideButton: View {
     let action: () -> Void
     init(_ text: String, role: ButtonRole? = nil, action: @escaping () -> Void) { self.text = text; self.role = role; self.action = action }
     var body: some View {
-        Button(role: role, action: action) { Text(text).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13).contentShape(.rect) }
-            .foregroundStyle(role == .destructive ? Color.red : Color.primary)
+        Button(role: role, action: action) { Text(text).font(.app(.headline)).frame(maxWidth: .infinity, minHeight: 28).padding(.vertical, 12)
+            .overlay { Capsule().strokeBorder(Color.line, lineWidth: 1.5) }.contentShape(.capsule) }.buttonStyle(.plain)
+            .foregroundStyle(role == .destructive ? Color.danger : Color.primary)
     }
 }
 
@@ -195,13 +208,13 @@ struct OfferView: View {
         ScrollView {
             if let o = offer {
                 VStack(alignment: .leading, spacing: 12) {
+                    Callout(title: o.side == "buyer" ? L("Вы покупаете", "Сиз сотиб оляпсиз") : L("Вы продаёте", "Сиз сотяпсиз"), status: Say.status(offer: o), text: Say.text(offer: o))
                     Head(listing: o.listing, caption: o.status == "agreed" ? L("Согласованная цена", "Келишилган нарх") : L("Предложенная цена", "Таклиф қилинган нарх"), price: o.price)
-                    if o.price != o.asking { InfoRow(name: L("Цена в объявлении", "Эълондаги нарх"), value: sum(o.asking)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20)) }
-                    Text(Say.text(offer: o)).fixedSize(horizontal: false, vertical: true).card()
+                    if o.price != o.asking { InfoRow(name: L("Цена в объявлении", "Эълондаги нарх"), value: sum(o.asking)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18)) }
+                    buttons(o)
                     if let c = o.side == "buyer" ? o.seller : o.buyer {
                         ContactCard(title: o.side == "buyer" ? L("Продавец", "Сотувчи") : L("Покупатель", "Харидор"), contact: c, listing: o.side == "buyer" ? o.listing.id : nil)
                     }
-                    buttons(o)
                 }.padding(16)
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
         }
@@ -234,7 +247,7 @@ struct OfferView: View {
             } else {
                 Button(L("Начать безопасную сделку", "Хавфсиз битимни бошлаш")) { work.run { started = try await account.safeDeal(listing: o.listing.id) } }.buttonStyle(MainButton())
                 if let fee = account.me?.safeFee, fee > 0 {
-                    Text(L("Сбор Repass \(sum(fee)). Всего \(sum(o.price + fee)).", "Repass йиғими \(sum(fee)). Жами \(sum(o.price + fee)).")).font(.footnote).foregroundStyle(Color.hint).frame(maxWidth: .infinity)
+                    Text(L("Сбор Repass \(sum(fee)). Всего \(sum(o.price + fee)).", "Repass йиғими \(sum(fee)). Жами \(sum(o.price + fee)).")).font(.app(.footnote)).foregroundStyle(Color.hint).frame(maxWidth: .infinity)
                 }
             }
         } else if o.can.again {
@@ -256,16 +269,16 @@ struct DealView: View {
         ScrollView {
             if let d = deal {
                 VStack(alignment: .leading, spacing: 12) {
-                    Head(listing: d.listing, caption: Say.status(deal: d), price: d.price)
+                    Callout(title: d.side == "buyer" ? L("Вы покупаете", "Сиз сотиб оляпсиз") : L("Вы продаёте", "Сиз сотяпсиз"), status: Say.status(deal: d), text: Say.text(deal: d))
+                    Head(listing: d.listing, caption: L("Цена", "Нарх"), price: d.price)
                     if d.side == "buyer" && d.fee > 0 {
                         VStack(spacing: 0) {
                             InfoRow(name: L("Сбор Repass", "Repass йиғими"), value: sum(d.fee)); Divider()
                             InfoRow(name: L("Всего к оплате", "Жами тўлов"), value: sum(d.total))
-                        }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20))
+                        }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18))
                     } else if d.side == "seller", let net = d.net, net != d.price {
-                        InfoRow(name: L("Вы получите", "Сиз оласиз"), value: sum(net)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20))
+                        InfoRow(name: L("Вы получите", "Сиз оласиз"), value: sum(net)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18))
                     }
-                    Text(Say.text(deal: d)).fixedSize(horizontal: false, vertical: true).card()
                     if d.can.answer {
                         Button(L("Согласиться", "Розиман")) { work.run { _ = try await account.answer(deal: id, "accept") } }.buttonStyle(MainButton())
                         SideButton(L("Отказаться", "Рад этиш"), role: .destructive) { quitting = true }
@@ -309,12 +322,12 @@ struct PriceSheet: View {
                         ForEach([0, 5, 10], id: \.self) { off in
                             let value = off == 0 ? asking : asking * (100 - off) / 100 / 10_000 * 10_000
                             Button(off == 0 ? L("Как в объявлении", "Эълондагидек") : "−\(off)%") { price = value }
-                                .font(.subheadline.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary)
+                                .font(.app(.subheadline).weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary)
                         }
                     }
                 } header: { Text(L("Ваша цена", "Нархингиз")) } footer: {
                     Text((price ?? 0) > asking ? L("Не выше цены в объявлении: \(sum(asking)).", "Эълондаги нархдан юқори эмас: \(sum(asking)).") : L("Цена в объявлении \(sum(asking)). На ответ есть 24 часа.", "Эълондаги нарх \(sum(asking)). Жавоб учун 24 соат бор."))
-                        .foregroundStyle((price ?? 0) > asking ? Color.red : Color.hint)
+                        .foregroundStyle((price ?? 0) > asking ? Color.danger : Color.hint)
                 }
                 if needPhone {
                     Section {

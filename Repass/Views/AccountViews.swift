@@ -20,7 +20,7 @@ struct AlertsView: View {
                         ForEach(account.alerts) { a in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text([a.club.isEmpty ? L("Любой клуб", "Исталган клуб") : Names.club(a.club), a.city.isEmpty ? L("любой город", "исталган шаҳар") : Names.city(a.city)].joined(separator: " · "))
-                                Text(a.maxPrice.map { L("до \(sum($0))", "\(sum($0)) гача") } ?? L("любая цена", "исталган нарх")).font(.subheadline).foregroundStyle(Color.hint)
+                                Text(a.maxPrice.map { L("до \(sum($0))", "\(sum($0)) гача") } ?? L("любая цена", "исталган нарх")).font(.app(.subheadline)).foregroundStyle(Color.hint)
                             }
                             .swipeActions { Button(L("Удалить", "Ўчириш"), role: .destructive) { work.run { try await account.removeAlert(a.id) } } }
                         }
@@ -58,18 +58,18 @@ struct MyListingsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack { ClubTag(club: x.club); Spacer(); Badge(text: Self.status(x.status), lime: x.status == "approved") }
                         Text(sum(x.price)).font(.display(.title3))
-                        Text("№\(x.id) · \(Names.city(x.city))" + (Day.parse(x.endDate).map { L(" · до \(Day.text($0))", " · \(Day.text($0)) гача") } ?? "")).font(.footnote).foregroundStyle(Color.hint)
-                        if let r = x.rejectReason, !r.isEmpty { Text(r).font(.subheadline) }
+                        Text("№\(x.id) · \(Names.city(x.city))" + (Day.parse(x.endDate).map { L(" · до \(Day.text($0))", " · \(Day.text($0)) гача") } ?? "")).font(.app(.footnote)).foregroundStyle(Color.hint)
+                        if let r = x.rejectReason, !r.isEmpty { Text(r).font(.app(.subheadline)) }
                         if x.canSold || x.canWithdraw {
                             HStack {
                                 if x.canSold { Button(L("Продано", "Сотилди")) { asked = (x.id, "sold") } }
                                 Spacer()
                                 if x.canWithdraw { Button(L("Снять", "Олиб ташлаш"), role: .destructive) { asked = (x.id, "withdraw") } }
-                            }.font(.subheadline.weight(.semibold)).padding(.top, 2)
+                            }.font(.app(.subheadline).weight(.semibold)).padding(.top, 2)
                         }
                     }.card()
                 }
-            }.padding(16)
+            }.frame(maxWidth: .infinity).padding(16)
         }
         .background(Color.page).navigationTitle(L("Мои объявления", "Эълонларим")).navigationBarTitleDisplayMode(.inline)
         .working(work)

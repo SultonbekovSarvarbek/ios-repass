@@ -9,6 +9,8 @@ struct PassesView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    BrandBar { RoundButton(icon: "plus", name: L("Добавить абонемент", "Абонемент қўшиш")) { editing = Pass() } }
+                    PageTitle(L("Мои абонементы", "Абонементларим"))
                     if passes.items.isEmpty {
                         ContentUnavailableView {
                             Label(L("Следите за своим абонементом", "Абонементингизни кузатиб боринг"), systemImage: "calendar.badge.clock")
@@ -21,9 +23,7 @@ struct PassesView: View {
                     ForEach(passes.items) { pass in Button { editing = pass } label: { PassCard(pass: pass) }.buttonStyle(.plain) }
                 }.padding(.horizontal, 16).padding(.bottom, 24)
             }
-            .background(Color.page)
-            .navigationTitle(L("Мои абонементы", "Абонементларим"))
-            .toolbar { Button { editing = Pass() } label: { Image(systemName: "plus") }.accessibilityLabel(L("Добавить абонемент", "Абонемент қўшиш")) }
+            .mainPage()
             .sheet(item: $editing) { pass in
                 PassForm(pass: pass, isNew: !passes.items.contains { $0.id == pass.id }) { saved in
                     Task { denied = !(await passes.save(saved)) }
@@ -40,15 +40,15 @@ struct PassCard: View {
     let pass: Pass
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { ClubTag(club: pass.club); Spacer(); if pass.remind { Image(systemName: "bell.fill").font(.footnote).foregroundStyle(Color.hint).accessibilityLabel(L("Напомним", "Эслатамиз")) } }
+            HStack { ClubTag(club: pass.club); Spacer(); if pass.remind { Image(systemName: "bell.fill").font(.app(.footnote)).foregroundStyle(Color.hint).accessibilityLabel(L("Напомним", "Эслатамиз")) } }
             if pass.daysLeft > 0 {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(pass.daysLeft)").font(.display(.largeTitle))
-                    Text(L("дн. осталось", "кун қолди")).font(.headline)
+                    Text(L("дн. осталось", "кун қолди")).font(.app(.headline))
                 }
-            } else { Text(L("Срок закончился", "Муддати тугади")).font(.headline) }
+            } else { Text(L("Срок закончился", "Муддати тугади")).font(.app(.headline)) }
             ProgressView(value: pass.used).tint(Color.lime).accessibilityHidden(true)
-            Text(L("до \(Day.text(pass.end))", "\(Day.text(pass.end)) гача")).font(.subheadline).foregroundStyle(Color.hint)
+            Text(L("до \(Day.text(pass.end))", "\(Day.text(pass.end)) гача")).font(.app(.subheadline)).foregroundStyle(Color.hint)
         }.card().accessibilityElement(children: .combine)
     }
 }
