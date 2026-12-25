@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MoreView: View {
     @Environment(Store.self) private var store
+    @Environment(Account.self) private var account
     @AppStorage("lang") private var lang = Lang.initial
     var body: some View {
         NavigationStack {
@@ -17,9 +18,24 @@ struct MoreView: View {
                     Picker(L("Язык", "Тил"), selection: $lang) { Text("Русский").tag("ru"); Text("Ўзбекча").tag("uz") }
                 }.listRowBackground(Color.surface)
                 Section {
+                    if account.signedIn {
+                        NavigationLink { ProfileView() } label: {
+                            Label { VStack(alignment: .leading, spacing: 2) {
+                                Text(account.me?.name.isEmpty == false ? account.me!.name : L("Аккаунт", "Аккаунт"))
+                                Text(account.me?.username.isEmpty == false ? "@" + account.me!.username : L("Контакты, выход, удаление", "Контактлар, чиқиш, ўчириш")).font(.footnote).foregroundStyle(Color.hint)
+                            } } icon: { Image(systemName: "person.crop.circle") }
+                        }
+                        if account.me?.apple == false { NavigationLink { MyListingsView() } label: { Label(L("Мои объявления", "Эълонларим"), systemImage: "ticket") } }
+                    } else {
+                        Button { account.askLogin = true } label: { Label(L("Войти", "Кириш"), systemImage: "person.crop.circle") }
+                    }
+                    NavigationLink { AlertsView() } label: { Label(L("Уведомления о новых", "Янгилари ҳақида хабар"), systemImage: "bell") }
+                }.listRowBackground(Color.surface).foregroundStyle(Color.primary)
+                Section {
                     NavigationLink { SafeDealView() } label: { Label(L("Безопасная сделка", "Хавфсиз битим"), systemImage: "checkmark.shield") }
                     Link(destination: Links.support) { Label(L("Написать в поддержку", "Қўллаб-қувватлашга ёзиш"), systemImage: "message") }
                     Link(destination: Links.terms) { Label(L("Пользовательское соглашение", "Фойдаланувчи келишуви"), systemImage: "doc.text") }
+                    Link(destination: Links.privacy) { Label(L("Политика конфиденциальности", "Махфийлик сиёсати"), systemImage: "hand.raised") }
                     if !store.hidden.isEmpty {
                         Button { store.showHidden() } label: { Label(L("Вернуть скрытые объявления (\(store.hidden.count))", "Яширилган эълонларни қайтариш (\(store.hidden.count))"), systemImage: "eye") }
                     }
@@ -39,7 +55,7 @@ struct SafeDealView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L("Repass хранит деньги покупателя, пока абонемент не станет его.", "Абонемент харидорники бўлгунча унинг пулини Repass сақлаб туради.")).foregroundStyle(Color.hint)
                 Steps(items: [
-                    L("Покупатель и продавец договариваются о цене в Telegram.", "Харидор ва сотувчи Telegram'да нархни келишади."),
+                    L("Покупатель и продавец договариваются о цене в приложении или в боте.", "Харидор ва сотувчи иловада ёки ботда нархни келишади."),
                     L("Покупатель переводит деньги оператору Repass, а не продавцу.", "Харидор пулни сотувчига эмас, Repass операторига ўтказади."),
                     L("Продавец переоформляет абонемент по правилам клуба.", "Сотувчи абонементни клуб қоидалари бўйича қайта расмийлаштиради."),
                     L("Оператор передаёт деньги продавцу.", "Оператор пулни сотувчига беради."),

@@ -8,6 +8,7 @@ struct CatalogView: View {
     @State private var city = ""
     @State private var sort = Sort.fresh
     @State private var onlyFavourites = false
+    @State private var showAlerts = false
 
     private var shown: [Listing] {
         let rows = store.listings.filter {
@@ -41,7 +42,9 @@ struct CatalogView: View {
             .background(Color.page)
             .navigationTitle(L("Абонементы", "Абонементлар"))
             .navigationDestination(for: Listing.self) { ListingView(item: $0) }
+            .navigationDestination(isPresented: $showAlerts) { AlertsView() }
             .toolbar {
+                Button { showAlerts = true } label: { Image(systemName: "bell") }.accessibilityLabel(L("Уведомить о новых", "Янгиларидан хабар бериш"))
                 Button { onlyFavourites.toggle() } label: { Image(systemName: onlyFavourites ? "heart.fill" : "heart") }
                     .accessibilityLabel(L("Избранное", "Сараланганлар"))
             }
@@ -127,7 +130,7 @@ struct TicketShape<Main: View>: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) { main }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(money(price)).font(.system(.callout).weight(.bold).width(.expanded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(money(price)).font(.display(.title3)).lineLimit(1).minimumScaleFactor(0.7)
                 Text(L("сум", "сўм")).font(.caption).foregroundStyle(Color.hint)
             }
             .padding(.horizontal, 14).frame(width: 132, alignment: .trailing).frame(maxHeight: .infinity)

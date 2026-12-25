@@ -1,0 +1,342 @@
+import SwiftUI
+
+struct DealsView: View {
+    @Environment(Account.self) private var account
+    private var empty: Bool { account.offers.isEmpty && account.deals.isEmpty }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    if !account.signedIn {
+                        NeedLogin(title: L("Ваши сделки", "Битимларингиз"), icon: "bubble.left.and.bubble.right",
+                                  text: L("Предложите продавцу свою цену. Ответ и сделка появятся здесь.", "Сотувчига ўз нархингизни таклиф қилинг. Жавоб ва битим шу ерда кўринади.")).padding(.top, 40)
+                    } else if !account.loaded { ProgressView().padding(.top, 80) }
+                    else if account.failed && empty { Offline { await account.refresh() } }
+                    else if empty {
+                        ContentUnavailableView(L("Пока ничего нет", "Ҳозирча ҳеч нарса йўқ"), systemImage: "bubble.left.and.bubble.right",
+                                               description: Text(L("Откройте абонемент и нажмите «Предложить цену»", "Абонементни очиб, «Нарх таклиф қилиш»ни босинг"))).padding(.top, 40)
+                    } else {
+                        if !account.deals.isEmpty { SectionTitle(L("Безопасные сделки", "Хавфсиз битимлар")) }
+                        ForEach(account.deals) { d in
+                            NavigationLink { DealView(id: d.id) } label: { DealRow(listing: d.listing, side: d.side, price: d.price, status: Say.status(deal: d), waiting: d.waiting) }.buttonStyle(.plain)
+                        }
+                        if !account.offers.isEmpty { SectionTitle(L("Предложения цены", "Нарх таклифлари")) }
+                        ForEach(account.offers) { o in
+                            NavigationLink { OfferView(id: o.id) } label: { DealRow(listing: o.listing, side: o.side, price: o.price, status: Say.status(offer: o), waiting: o.waiting) }.buttonStyle(.plain)
+                        }
+                    }
+                }.padding(.horizontal, 16).padding(.bottom, 24)
+            }
+            .background(Color.page).navigationTitle(L("Сделки", "Битимлар"))
+            .refreshable { await account.refresh() }
+            .task { await account.refresh() }
+        }
+    }
+}
+
+struct DealRow: View {
+    let listing: Listing
+    let side: String, price: Int, status: String, waiting: Bool
+    var body: some View {
+        TicketShape(price: price) {
+            ClubTag(club: listing.club)
+            Text(listing.title).font(.headline)
+            Text(side == "seller" ? L("Вы продаёте", "Сиз сотяпсиз") : L("Вы покупаете", "Сиз сотиб оляпсиз")).font(.footnote).foregroundStyle(Color.hint)
+            Badge(text: status, lime: waiting)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+/// What happens now, in the words of the side that reads it.
+enum Say {
+    static func status(offer o: Offer) -> String {
+        switch o.status {
+        case "open": o.waiting ? L("Ответьте на цену", "Нархга жавоб беринг") : L("Ждём ответа", "Жавоб кутяпмиз")
+        case "agreed": L("Договорились", "Келишилди")
+        case "declined": L("Отказ", "Рад этилди")
+        default: L("Закрыто", "Ёпилган")
+        }
+    }
+    static func text(offer o: Offer) -> String {
+        switch o.state {
+        case "answer_seller": L("Покупатель предлагает эту цену. Согласитесь или назовите свою.", "Харидор шу нархни таклиф қиляпти. Рози бўлинг ёки ўз нархингизни айтинг.")
+        case "answer_buyer": L("Продавец предлагает эту цену. Согласитесь или назовите свою.", "Сотувчи шу нархни таклиф қиляпти. Рози бўлинг ёки ўз нархингизни айтинг.")
+        case "wait_seller": L("Ждём ответа покупателя. Пришлём уведомление.", "Харидор жавобини кутяпмиз. Билдиришнома юборамиз.")
+        case "wait_buyer": L("Ждём ответа продавца. Пришлём уведомление.", "Сотувчи жавобини кутяпмиз. Билдиришнома юборамиз.")
+        case "agreed_buyer": L("Цена согласована. Не переводите деньги продавцу до переоформления. Безопаснее через Repass.", "Нарх келишилди. Қайта расмийлаштирилгунча сотувчига пул ўтказманг. Repass орқали хавфсизроқ.")
+        case "agreed_seller": L("Цена согласована. Покупатель может начать безопасную сделку: деньги будут у оператора Repass.", "Нарх келишилди. Харидор хавфсиз битимни бошлаши мумкин: пул Repass операторида туради.")
+        case "declined": L("От этой цены отказались.", "Бу нарх рад этилди.")
+        default: L("На предложение не ответили за 24 часа, или абонемент больше не продаётся.", "Таклифга 24 соат ичида жавоб берилмади ёки абонемент энди сотилмаяпти.")
+        }
+    }
+    static func status(deal d: Deal) -> String {
+        switch d.status {
+        case "requested": d.waiting ? L("Ответьте на заявку", "Сўровга жавоб беринг") : L("Ждём продавца", "Сотувчини кутяпмиз")
+        case "accepted": L("Ждём оплату", "Тўловни кутяпмиз")
+        case "paid": L("Переоформление", "Қайта расмийлаштириш")
+        case "done": L("Завершена", "Якунланди")
+        case "declined": L("Отказ", "Рад этилди")
+        default: L("Отменена", "Бекор қилинди")
+        }
+    }
+    static func text(deal d: Deal) -> String {
+        let seller = d.side == "seller"
+        switch d.status {
+        case "requested": return seller
+            ? L("Покупатель заплатит оператору Repass. Вы получите деньги, когда переоформите абонемент.", "Харидор пулни Repass операторига тўлайди. Абонементни қайта расмийлаштирганингиздан кейин пул оласиз.")
+            : L("Ждём согласия продавца. Пришлём уведомление.", "Сотувчи розилигини кутяпмиз. Билдиришнома юборамиз.")
+        case "accepted": return seller
+            ? L("Вы согласились. Ждём, пока покупатель заплатит оператору. Объявление пока скрыто из каталога.", "Сиз рози бўлдингиз. Харидор операторга тўлашини кутяпмиз. Эълон ҳозирча каталогда кўринмайди.")
+            : L("Продавец согласен. Напишите оператору: он пришлёт реквизиты для оплаты \(sum(d.total)). Не переводите деньги продавцу.", "Сотувчи рози. Операторга ёзинг: у \(sum(d.total)) тўлаш учун реквизитларни юборади. Сотувчига пул ўтказманг.")
+        case "paid": return seller
+            ? L("Деньги у оператора. Переоформите абонемент на покупателя, и вы получите \(sum(d.net ?? d.price)).", "Пул операторда. Абонементни харидор номига ўтказинг ва \(sum(d.net ?? d.price)) оласиз.")
+            : L("Оператор получил деньги. Продавец переоформляет абонемент на вас.", "Оператор пулни олди. Сотувчи абонементни номингизга ўтказяпти.")
+        case "done": return seller ? L("Готово: \(sum(d.net ?? d.price)) выплачено вам.", "Тайёр: \(sum(d.net ?? d.price)) сизга тўланди.") : L("Готово: абонемент ваш.", "Тайёр: абонемент сизники.")
+        case "declined": return L("Продавец отказался от безопасной сделки.", "Сотувчи хавфсиз битимни рад этди.")
+        default: return L("Сделка отменена. Если вы уже заплатили, оператор вернёт деньги.", "Битим бекор қилинди. Тўлаб бўлган бўлсангиз, оператор пулни қайтаради.")
+        }
+    }
+}
+
+/// The club, the term and the sum on a lime ticket, as on the listing's own page.
+private struct Head: View {
+    let listing: Listing, caption: String, price: Int
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack { ClubTag(club: listing.club); Spacer(); Text("№\(listing.id)").font(.subheadline).foregroundStyle(Color.hint) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(caption).font(.subheadline.weight(.medium)).opacity(0.7)
+                Text(sum(price)).font(.display(.title)).minimumScaleFactor(0.6).lineLimit(1)
+                Text(listing.title).font(.subheadline.weight(.medium))
+            }.foregroundStyle(Color.ink).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(Color.lime, in: .rect(cornerRadius: 20))
+        }
+    }
+}
+
+struct ContactCard: View {
+    let title: String
+    let contact: Contact
+    var listing: Int?
+    @Environment(Account.self) private var account
+    @Environment(\.openURL) private var openURL
+    private var phone: URL? { contact.phone.flatMap { $0.isEmpty ? nil : URL(string: "tel:" + $0.filter { "+0123456789".contains($0) }) } }
+    private var chat: URL? { contact.username.flatMap { $0.isEmpty ? nil : URL(string: "https://t.me/\($0)") } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.footnote).foregroundStyle(Color.hint)
+                Text(contact.name?.isEmpty == false ? contact.name! : L("Без имени", "Исмсиз")).font(.headline)
+                if phone != nil { Text(contact.phone!).font(.subheadline).textSelection(.enabled) }
+            }
+            HStack(spacing: 10) {
+                if let phone { button(L("Позвонить", "Қўнғироқ"), "phone.fill", "call", phone) }
+                if let chat { button("Telegram", "paperplane.fill", "telegram", chat) }
+            }
+            if phone == nil && chat == nil {
+                Text(L("Написать можно через бота Repass в Telegram.", "Telegram'даги Repass боти орқали ёзиш мумкин.")).font(.footnote).foregroundStyle(Color.hint)
+            }
+        }.card()
+    }
+    private func button(_ text: String, _ icon: String, _ action: String, _ url: URL) -> some View {
+        Button { if let listing { account.tapped(action, listing: listing) }; openURL(url) } label: {
+            Label(text, systemImage: icon).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(Color.page, in: .capsule).foregroundStyle(Color.primary)
+        }.buttonStyle(.plain)
+    }
+}
+
+/// The plain second button under the main one.
+struct SideButton: View {
+    let text: String
+    var role: ButtonRole?
+    let action: () -> Void
+    init(_ text: String, role: ButtonRole? = nil, action: @escaping () -> Void) { self.text = text; self.role = role; self.action = action }
+    var body: some View {
+        Button(role: role, action: action) { Text(text).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13).contentShape(.rect) }
+            .foregroundStyle(role == .destructive ? Color.red : Color.primary)
+    }
+}
+
+/// One thing at a time: runs it, shows the wheel, says what went wrong.
+@MainActor @Observable
+final class Work {
+    var busy = false
+    var problem: String?
+    func run(_ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            do { try await work() } catch { if !(error is CancellationError) { problem = error.localizedDescription } }
+            busy = false
+        }
+    }
+}
+extension View {
+    func working(_ work: Work) -> some View {
+        disabled(work.busy)
+            .overlay { if work.busy { ProgressView().controlSize(.large) } }
+            .alert(L("Не получилось", "Бўлмади"), isPresented: Binding { work.problem != nil } set: { if !$0 { work.problem = nil } }) { Button("OK") {} } message: { Text(work.problem ?? "") }
+    }
+}
+
+struct OfferView: View {
+    let id: Int
+    @Environment(Account.self) private var account
+    @State private var work = Work()
+    @State private var countering = false
+    @State private var refusing = false
+    @State private var started: Deal?
+    @State private var next: Int? // a new price after a «no» is a new offer
+    private var current: Int { next ?? id }
+    private var offer: Offer? { account.offers.first { $0.id == current } }
+    private var deal: Deal? { offer.flatMap { o in account.deals.first { $0.listing.id == o.listing.id && ["requested", "accepted", "paid", "done"].contains($0.status) } } }
+
+    var body: some View {
+        ScrollView {
+            if let o = offer {
+                VStack(alignment: .leading, spacing: 12) {
+                    Head(listing: o.listing, caption: o.status == "agreed" ? L("Согласованная цена", "Келишилган нарх") : L("Предложенная цена", "Таклиф қилинган нарх"), price: o.price)
+                    if o.price != o.asking { InfoRow(name: L("Цена в объявлении", "Эълондаги нарх"), value: sum(o.asking)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20)) }
+                    Text(Say.text(offer: o)).fixedSize(horizontal: false, vertical: true).card()
+                    if let c = o.side == "buyer" ? o.seller : o.buyer {
+                        ContactCard(title: o.side == "buyer" ? L("Продавец", "Сотувчи") : L("Покупатель", "Харидор"), contact: c, listing: o.side == "buyer" ? o.listing.id : nil)
+                    }
+                    buttons(o)
+                }.padding(16)
+            } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
+        }
+        .background(Color.page).navigationTitle(L("Предложение цены", "Нарх таклифи")).navigationBarTitleDisplayMode(.inline)
+        .working(work)
+        .refreshable { _ = try? await account.offer(current) }
+        .task { do { _ = try await account.offer(current) } catch { if offer == nil, !(error is CancellationError) { work.problem = error.localizedDescription } } }
+        .sheet(isPresented: $countering) { if let o = offer {
+            PriceSheet(asking: o.asking, start: o.price) { price in
+                if o.can.again { next = try await account.bid(listing: o.listing.id, price: price).id }
+                else { _ = try await account.answer(offer: o.id, "counter", price: price) }
+            }
+        } }
+        .confirmationDialog(L("Отказаться от этой цены?", "Бу нархни рад этасизми?"), isPresented: $refusing, titleVisibility: .visible) {
+            Button(offer?.can.withdraw == true ? L("Отозвать предложение", "Таклифни қайтариб олиш") : L("Отказаться", "Рад этиш"), role: .destructive) { work.run { _ = try await account.answer(offer: current, "decline") } }
+        }
+        .navigationDestination(item: $started) { DealView(id: $0.id) }
+    }
+
+    @ViewBuilder private func buttons(_ o: Offer) -> some View {
+        if o.can.answer {
+            Button(L("Согласиться на \(sum(o.price))", "\(sum(o.price))га рози бўлиш")) { work.run { _ = try await account.answer(offer: current, "accept") } }.buttonStyle(MainButton())
+            SideButton(L("Назвать свою цену", "Ўз нархимни айтиш")) { countering = true }
+            SideButton(L("Отказаться", "Рад этиш"), role: .destructive) { refusing = true }
+        } else if o.can.withdraw {
+            SideButton(L("Отозвать предложение", "Таклифни қайтариб олиш"), role: .destructive) { refusing = true }
+        } else if o.status == "agreed", o.side == "buyer" {
+            if let deal {
+                NavigationLink(L("Открыть безопасную сделку", "Хавфсиз битимни очиш")) { DealView(id: deal.id) }.buttonStyle(MainButton())
+            } else {
+                Button(L("Начать безопасную сделку", "Хавфсиз битимни бошлаш")) { work.run { started = try await account.safeDeal(listing: o.listing.id) } }.buttonStyle(MainButton())
+                if let fee = account.me?.safeFee, fee > 0 {
+                    Text(L("Сбор Repass \(sum(fee)). Всего \(sum(o.price + fee)).", "Repass йиғими \(sum(fee)). Жами \(sum(o.price + fee)).")).font(.footnote).foregroundStyle(Color.hint).frame(maxWidth: .infinity)
+                }
+            }
+        } else if o.can.again {
+            Button(L("Предложить другую цену", "Бошқа нарх таклиф қилиш")) { countering = true }.buttonStyle(MainButton())
+        }
+    }
+}
+
+struct DealView: View {
+    let id: Int
+    @Environment(Account.self) private var account
+    @Environment(\.openURL) private var openURL
+    @State private var work = Work()
+    @State private var quitting = false
+    private var deal: Deal? { account.deals.first { $0.id == id } }
+    private var support: URL { account.me.flatMap { URL(string: $0.supportUrl) } ?? Links.support }
+
+    var body: some View {
+        ScrollView {
+            if let d = deal {
+                VStack(alignment: .leading, spacing: 12) {
+                    Head(listing: d.listing, caption: Say.status(deal: d), price: d.price)
+                    if d.side == "buyer" && d.fee > 0 {
+                        VStack(spacing: 0) {
+                            InfoRow(name: L("Сбор Repass", "Repass йиғими"), value: sum(d.fee)); Divider()
+                            InfoRow(name: L("Всего к оплате", "Жами тўлов"), value: sum(d.total))
+                        }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20))
+                    } else if d.side == "seller", let net = d.net, net != d.price {
+                        InfoRow(name: L("Вы получите", "Сиз оласиз"), value: sum(net)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 20))
+                    }
+                    Text(Say.text(deal: d)).fixedSize(horizontal: false, vertical: true).card()
+                    if d.can.answer {
+                        Button(L("Согласиться", "Розиман")) { work.run { _ = try await account.answer(deal: id, "accept") } }.buttonStyle(MainButton())
+                        SideButton(L("Отказаться", "Рад этиш"), role: .destructive) { quitting = true }
+                    } else if d.status == "accepted" || d.status == "paid" {
+                        Button { openURL(support) } label: { Label(L("Написать оператору", "Операторга ёзиш"), systemImage: "paperplane.fill") }.buttonStyle(MainButton())
+                    }
+                    if d.can.quit { SideButton(L("Отменить сделку", "Битимни бекор қилиш"), role: .destructive) { quitting = true } }
+                }.padding(16)
+            } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
+        }
+        .background(Color.page).navigationTitle(L("Безопасная сделка", "Хавфсиз битим")).navigationBarTitleDisplayMode(.inline)
+        .working(work)
+        .refreshable { _ = try? await account.deal(id) }
+        .task { do { _ = try await account.deal(id) } catch { if deal == nil, !(error is CancellationError) { work.problem = error.localizedDescription } } }
+        .confirmationDialog(L("Отменить эту сделку?", "Бу битим бекор қилинсинми?"), isPresented: $quitting, titleVisibility: .visible) {
+            Button(L("Да, отменить", "Ҳа, бекор қилиш"), role: .destructive) { work.run { _ = try await account.answer(deal: id, deal?.can.answer == true ? "decline" : "quit") } }
+        }
+    }
+}
+
+/// Names a price. An Apple account also leaves a phone the first time: the seller has no other way to reach it.
+struct PriceSheet: View {
+    let asking: Int
+    let start: Int
+    let send: (Int) async throws -> Void
+    @Environment(Account.self) private var account
+    @Environment(\.dismiss) private var dismiss
+    @State private var price: Int?
+    @State private var name = ""
+    @State private var phone = "+998"
+    @State private var work = Work()
+    private var needPhone: Bool { account.me.map { $0.apple && $0.phone.isEmpty } ?? false }
+    private var ready: Bool { (price ?? 0) > 0 && (price ?? 0) <= asking && (!needPhone || (name.count > 1 && phone.filter(\.isNumber).count >= 12)) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(L("Цена в сумах", "Нарх, сўмда"), value: $price, format: .number.grouping(.automatic)).keyboardType(.numberPad).font(.title2.bold())
+                    HStack {
+                        ForEach([0, 5, 10], id: \.self) { off in
+                            let value = off == 0 ? asking : asking * (100 - off) / 100 / 10_000 * 10_000
+                            Button(off == 0 ? L("Как в объявлении", "Эълондагидек") : "−\(off)%") { price = value }
+                                .font(.subheadline.weight(.medium)).buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary)
+                        }
+                    }
+                } header: { Text(L("Ваша цена", "Нархингиз")) } footer: {
+                    Text((price ?? 0) > asking ? L("Не выше цены в объявлении: \(sum(asking)).", "Эълондаги нархдан юқори эмас: \(sum(asking)).") : L("Цена в объявлении \(sum(asking)). На ответ есть 24 часа.", "Эълондаги нарх \(sum(asking)). Жавоб учун 24 соат бор."))
+                        .foregroundStyle((price ?? 0) > asking ? Color.red : Color.hint)
+                }
+                if needPhone {
+                    Section {
+                        TextField(L("Имя", "Исм"), text: $name).textContentType(.name)
+                        TextField(L("Телефон", "Телефон"), text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
+                    } header: { Text(L("Как с вами связаться", "Сиз билан қандай боғланиш мумкин")) } footer: { Text(L("Имя и телефон увидит только продавец этого абонемента и операторы Repass.", "Исм ва телефонни фақат шу абонемент сотувчиси ва Repass операторлари кўради.")) }
+                }
+                Section { Button(L("Отправить", "Юбориш")) { submit() }.buttonStyle(MainButton()).disabled(!ready).opacity(ready ? 1 : 0.4).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+            }
+            .scrollContentBackground(.hidden).background(Color.page)
+            .navigationTitle(L("Предложить цену", "Нарх таклиф қилиш")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Отмена", "Бекор қилиш")) { dismiss() } } }
+            .working(work)
+        }
+        .onAppear { if price == nil { price = start; name = account.me?.name ?? "" } }
+    }
+    private func submit() {
+        guard let price, ready else { return }
+        work.run {
+            if needPhone { try await account.saveProfile(name: name, phone: phone) }
+            try await send(price)
+            dismiss()
+        }
+    }
+}

@@ -22,6 +22,7 @@ enum Links {
         c.queryItems = [URLQueryItem(name: "text", value: L("Жалоба на объявление №\(id): ", "№\(id) эълон устидан шикоят: "))]
         return c.url!
     }
+    static var privacy: URL { URL(string: "https://app.repass.uz/privacy?lang=\(Lang.current)")! }
     static var terms: URL { URL(string: "https://app.repass.uz/terms?lang=\(Lang.current)")! }
 }
 
@@ -83,7 +84,8 @@ private extension UIColor {
     }
 }
 extension Font {
-    static func display(_ style: Font.TextStyle) -> Font { .system(style).weight(.bold).width(.expanded) }
+    /// Titles and prices: the same font as everything else, only bold.
+    static func display(_ style: Font.TextStyle) -> Font { .system(style).weight(.bold) }
 }
 
 struct MainButton: ButtonStyle {

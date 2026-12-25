@@ -5,6 +5,10 @@ struct ListingView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(Account.self) private var account
+    @State private var details: ListingDetails?
+    @State private var sheet: Sheet?
+    private enum Sheet: Hashable, Identifiable { case price, offer(Int), deal(Int); var id: Self { self } }
 
     var body: some View {
         ScrollView {
@@ -32,32 +36,73 @@ struct ListingView: View {
                 if item.sold {
                     Text(L("Этот абонемент уже продан.", "Бу абонемент сотилган.")).foregroundStyle(Color.hint)
                 } else {
-                    SectionTitle(L("Как купить", "Қандай сотиб олинади"))
-                    Steps(items: [
-                        L("Откройте объявление в Telegram: там контакты продавца и можно предложить свою цену.", "Эълонни Telegram'да очинг: у ерда сотувчи контактлари бор, ўз нархингизни таклиф қилишингиз мумкин."),
-                        L("Выберите безопасную сделку: деньги хранит оператор Repass, а не продавец.", "Хавфсиз битимни танланг: пул сотувчида эмас, Repass операторида туради."),
-                        L("Продавец переоформит абонемент на вас и только после этого получит деньги.", "Сотувчи абонементни номингизга ўтказади ва пулни фақат шундан кейин олади."),
-                    ])
+                    if let text = details?.extra.description, !text.isEmpty { Text(text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).card() }
+                    if details?.own == true {
+                        Text(L("Это ваше объявление. Предложения покупателей придут во вкладку «Сделки».", "Бу сизнинг эълонингиз. Харидорларнинг таклифлари «Битимлар» бўлимига келади.")).card()
+                    } else if let seller = details?.extra.seller {
+                        ContactCard(title: L("Продавец", "Сотувчи"), contact: seller, listing: item.id)
+                    } else if !account.signedIn {
+                        Button { account.askLogin = true } label: {
+                            HStack { Label(L("Показать контакты продавца", "Сотувчи контактларини кўрсатиш"), systemImage: "person.crop.circle"); Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.hint) }.card()
+                        }.buttonStyle(.plain)
+                    }
+                    if details?.own != true {
+                        SectionTitle(L("Как купить", "Қандай сотиб олинади"))
+                        Steps(items: [
+                            L("Предложите цену. Продавец ответит, и вы получите уведомление.", "Нарх таклиф қилинг. Сотувчи жавоб беради ва сизга билдиришнома келади."),
+                            L("Начните безопасную сделку: вы платите оператору Repass, а не продавцу.", "Хавфсиз битимни бошланг: пулни сотувчига эмас, Repass операторига тўлайсиз."),
+                            L("Продавец переоформит абонемент на вас и только после этого получит деньги.", "Сотувчи абонементни номингизга ўтказади ва пулни фақат шундан кейин олади."),
+                        ])
+                    }
                 }
             }.padding(16)
         }
         .background(Color.page)
         .navigationTitle(L("Объявление №\(item.id)", "№\(item.id) эълон")).navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            if !item.sold {
-                Button { openURL(Links.listing(item.id)) } label: { Label(L("Открыть в Telegram", "Telegram'да очиш"), systemImage: "paperplane.fill") }
-                    .buttonStyle(MainButton()).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+            if !item.sold && details?.own != true {
+                mainButton.buttonStyle(MainButton()).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+            }
+        }
+        .task(id: account.signedIn) { if !item.sold { await load() } }
+        .sheet(item: $sheet, onDismiss: { Task { await load() } }) { which in
+            switch which {
+            case .price: PriceSheet(asking: item.price, start: item.price) { price in _ = try await account.bid(listing: item.id, price: price) }
+            case .offer(let id): NavigationStack { OfferView(id: id).toolbar { close } }
+            case .deal(let id): NavigationStack { DealView(id: id).toolbar { close } }
             }
         }
         .toolbar {
             Button { store.toggleFavourite(item.id) } label: { Image(systemName: store.favourites.contains(item.id) ? "heart.fill" : "heart") }
                 .accessibilityLabel(L("В избранное", "Сараланганларга"))
             Menu {
+                Button { openURL(Links.listing(item.id)) } label: { Label(L("Открыть в Telegram", "Telegram'да очиш"), systemImage: "paperplane") }
                 ShareLink(item: Links.listing(item.id)) { Label(L("Поделиться", "Улашиш"), systemImage: "square.and.arrow.up") }
                 Button { openURL(Links.report(item.id)) } label: { Label(L("Пожаловаться", "Шикоят қилиш"), systemImage: "flag") }
                 Button(role: .destructive) { store.hide(item.id); dismiss() } label: { Label(L("Скрыть объявление", "Эълонни яшириш"), systemImage: "eye.slash") }
             } label: { Image(systemName: "ellipsis") }.accessibilityLabel(L("Действия", "Амаллар"))
         }
+    }
+
+    @ViewBuilder private var mainButton: some View {
+        if let deal = details?.deal {
+            Button(L("Безопасная сделка", "Хавфсиз битим")) { sheet = .deal(deal.id) }
+        } else if let offer = details?.offer {
+            Button(L("Моё предложение: \(sum(offer.price))", "Таклифим: \(sum(offer.price))")) { sheet = .offer(offer.id) }
+        } else if let price = details?.dealPrice, let agreed = account.offers.first(where: { $0.listing.id == item.id && $0.status == "agreed" && $0.side == "buyer" }) {
+            Button(L("Цена согласована: \(sum(price))", "Нарх келишилди: \(sum(price))")) { sheet = .offer(agreed.id) } // the fee is said there, before a safe deal starts
+        } else {
+            Button(L("Предложить цену", "Нарх таклиф қилиш")) {
+                guard account.signedIn else { account.askLogin = true; return }
+                account.tapped("offer", listing: item.id)
+                sheet = .price
+            }
+        }
+    }
+    private var close: some ToolbarContent { ToolbarItem(placement: .cancellationAction) { Button(L("Закрыть", "Ёпиш")) { sheet = nil } } }
+    private func load() async {
+        guard account.signedIn else { details = nil; return }
+        if let fresh = try? await account.details(item.id) { details = fresh }
     }
 
     private var rows: [(String, String)] {

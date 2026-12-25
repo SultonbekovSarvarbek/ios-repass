@@ -14,10 +14,14 @@ enum API {
         request.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(T.self, from: data)
     }
+    static var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return d
+    }
+    static func cancelled(_ error: Error) -> Bool { error is CancellationError || (error as? URLError)?.code == .cancelled }
 }
 
 /// What the server shows to anyone, and this phone's own marks: favourites and hidden listings.
@@ -38,7 +42,7 @@ final class Store {
             let data: Catalog = try await API.get("public/catalog")
             listings = data.items; failed = false; loaded = true
         } catch {
-            if Self.cancelled(error) { return }
+            if API.cancelled(error) { return }
             failed = true; loaded = true
         }
     }
@@ -49,12 +53,10 @@ final class Store {
             let (k, n) = try await (kitchens, own)
             self.kitchens = k; programs = k.sportfit ? n.programs : []; foodFailed = false; foodLoaded = true
         } catch {
-            if Self.cancelled(error) { return }
+            if API.cancelled(error) { return }
             foodFailed = true; foodLoaded = true
         }
     }
-    private static func cancelled(_ error: Error) -> Bool { error is CancellationError || (error as? URLError)?.code == .cancelled }
-
     func toggleFavourite(_ id: Int) {
         favourites.formSymmetricDifference([id])
         UserDefaults.standard.set(Array(favourites), forKey: "favourites")

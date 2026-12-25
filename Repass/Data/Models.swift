@@ -101,5 +101,6 @@ enum Names {
         "urgench": ("Ургенч", "Урганч"),
         "nurafshon": ("Нурафшан", "Нурафшон"),
     ]
+    static var cityCodes: [String] { cities.keys.sorted { city($0) < city($1) } }
     static func city(_ code: String) -> String { cities[code].map { L($0.0, $0.1) } ?? code }
 }
