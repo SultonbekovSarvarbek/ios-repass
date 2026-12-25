@@ -3,7 +3,7 @@ import Foundation
 struct Listing: Decodable, Identifiable, Hashable {
     struct Left: Decodable, Hashable { let n: Int; let unit: String }
     struct MonthCost: Decodable, Hashable { let fitTotal: Int?; let saving: Int?; let saved: Int? }
-    struct Installment: Decodable, Hashable { let months: Int; let monthly: Int }
+    struct Installment: Decodable, Hashable { let months: Int; let monthly: Int; let fee: Int?; let total: Int? }
 
     let id: Int
     let city: String
@@ -19,6 +19,17 @@ struct Listing: Decodable, Identifiable, Hashable {
     let left: Left?
     let monthCost: MonthCost?
     let installment: Installment?
+    let bonusDays: Int?
+    let vip: Bool?, top: Bool?
+    let feeOnTop: Bool?
+    let description: String?
+
+    /// How it is paid, in the bot's words.
+    var payment: String? {
+        if let i = installment { return L("Рассрочка от \(money(i.monthly)) в мес.", "Бўлиб тўлаш: ойига \(money(i.monthly)) дан") }
+        if feeOnTop == true { return isPromo ? nil : L("Полная оплата", "Тўлиқ тўлов") }
+        return priceNegotiable ? L("Договорная цена", "Нарх келишилади") : L("Фиксированная цена", "Қатъий нарх")
+    }
 
     var isPromo: Bool { kind == "promo" }
     var end: Date? { Day.parse(endDate) }
@@ -64,10 +75,28 @@ struct Partner: Decodable, Identifiable, Hashable {
             return (kcalTo ?? 0) > kcal ? "\(money(kcal))–\(money(kcalTo!)) \(L("ккал", "ккал"))" : "\(money(kcal)) \(L("ккал", "ккал"))"
         }
     }
+    struct Clip: Decodable, Hashable, Identifiable {
+        let name: String, src: String, poster: String
+        var id: String { src }
+        var title: String { Self.titles[name].map { L($0.0, $0.1) } ?? L("Блюдо кухни", "Ошхона таоми") }
+        private static let titles: [String: (String, String)] = [
+            "syrniki": ("Сырники с малиновым джемом", "Малина жемли сирники"),
+            "bowl": ("Боул с курицей, рисом и овощами", "Товуқ, гуруч ва сабзавотли боул"),
+            "bulgur": ("Говядина с овощами и булгуром", "Сабзавот ва булғурли мол гўшти"),
+            "curd": ("Творожная масса с ягодами и какао", "Резавор мева ва какаоли творог массаси"),
+            "arugula": ("Салат с рукколой, морковью и печёным яблоком", "Руккола, сабзи ва пиширилган олмали салат"),
+            "soup": ("Грибной крем-суп", "Қўзиқоринли крем-шўрва"),
+            "beef": ("Говядина, запечённая с овощами", "Сабзавотлар билан пиширилган мол гўшти"),
+            "egg": ("Овощной салат с яйцом", "Тухумли сабзавот салати"),
+            "oatmeal": ("Овсянка с арахисовой пастой и бананом", "Ерёнғоқ пастаси ва бананли сули бўтқаси"),
+            "chicken": ("Курица в сливочном соусе с цветной капустой", "Қаймоқли соусда гулкарамли товуқ"),
+        ]
+    }
     let id: Int
     let name: String, about: String
     let logo: String?, cover: String?
     let dishes: [String]
+    let clips: [Clip]?
     let programs: [Dish]
 }
 

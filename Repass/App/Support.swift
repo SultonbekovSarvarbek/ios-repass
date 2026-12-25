@@ -22,6 +22,8 @@ enum Links {
         c.queryItems = [URLQueryItem(name: "text", value: L("Жалоба на объявление №\(id): ", "№\(id) эълон устидан шикоят: "))]
         return c.url!
     }
+    static let group = URL(string: "https://t.me/repass_group")!
+    static var offer: URL { URL(string: "https://app.repass.uz/offer?lang=\(Lang.current)")! }
     static var privacy: URL { URL(string: "https://app.repass.uz/privacy?lang=\(Lang.current)")! }
     static var terms: URL { URL(string: "https://app.repass.uz/terms?lang=\(Lang.current)")! }
 }
@@ -76,6 +78,7 @@ extension Color {
     static let line = pair(0xD6D3CB, 0x24344B)
     static let tint = pair(0xCDF5B8, 0x0B2A1C)
     static let danger = pair(0xC2362B, 0xFF7466)
+    static let badTint = pair(0xF6DCD3, 0x2E1F2B)
     static let accent = pair(0x000D1F, 0x4EE40C)
     static let onAccent = pair(0x4EE40C, 0x000D1F)
 }

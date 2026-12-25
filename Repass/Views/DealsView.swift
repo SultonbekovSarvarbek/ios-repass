@@ -27,11 +27,24 @@ struct DealsView: View {
                             NavigationLink { OfferView(id: o.id) } label: { DealRow(listing: o.listing, side: o.side, price: o.price, status: Say.status(offer: o), waiting: o.waiting) }.buttonStyle(.plain)
                         }
                     }
+                    if account.signedIn && !account.mine.isEmpty {
+                        SectionTitle(L("Мои объявления", "Менинг эълонларим"))
+                        ForEach(account.mine) { x in
+                            NavigationLink { MyListingsView() } label: {
+                                TicketShape(price: x.price) {
+                                    ClubTag(club: x.club)
+                                    Text(L("Объявление №\(x.id)", "№\(x.id) эълон")).font(.app(.headline))
+                                    Text(Names.city(x.city) + (Day.parse(x.endDate).map { L(" · до \(Day.text($0))", " · \(Day.text($0)) гача") } ?? "")).font(.app(.footnote)).foregroundStyle(Color.hint)
+                                    Badge(text: MyListingsView.status(x.status), lime: x.status == "approved")
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                    }
                 }.frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.bottom, 24)
             }
             .mainPage()
-            .refreshable { await account.refresh() }
-            .task { await account.refresh() }
+            .refreshable { await account.refresh(); try? await account.loadMine() }
+            .task(id: account.signedIn) { await account.refresh(); if account.signedIn { try? await account.loadMine() } }
         }
     }
 }
@@ -70,6 +83,16 @@ enum Say {
         case "declined": L("От этой цены отказались.", "Бу нарх рад этилди.")
         default: L("На предложение не ответили за 24 часа, или абонемент больше не продаётся.", "Таклифга 24 соат ичида жавоб берилмади ёки абонемент энди сотилмаяпти.")
         }
+    }
+    /// Agreed, nothing asked for yet: two short steps, as in the bot.
+    static func next(offer o: Offer) -> [String] {
+        o.side == "buyer" ? [
+            L("Нажмите «Начать безопасную сделку». Когда продавец подтвердит, переведите деньги оператору Repass.", "«Хавфсиз битимни бошлаш» тугмасини босинг. Сотувчи тасдиқлагач, пулни Repass операторига ўтказинг."),
+            L("Продавец переоформит абонемент на вас и только после этого получит деньги.", "Сотувчи абонементни номингизга ўтказади ва пулни фақат шундан кейин олади."),
+        ] : [
+            L("Покупатель отправит заявку на безопасную сделку — подтвердите её. Придёт уведомление.", "Харидор хавфсиз битим сўровини юборади — уни тасдиқланг. Билдиришнома келади."),
+            L("Когда деньги будут у Repass, переоформите абонемент на покупателя и получите \(sum(o.fees?.safe?.net ?? o.price)).", "Пул Repassга тушгач, абонементни харидорга қайта расмийлаштиринг ва \(sum(o.fees?.safe?.net ?? o.price)) олинг."),
+        ]
     }
     static func status(deal d: Deal) -> String {
         switch d.status {
@@ -118,11 +141,16 @@ private struct Head: View {
 /// Whose move it is and what to do, on a light green card.
 struct Callout: View {
     let title: String, status: String, text: String
+    var bad = false
+    var steps: [String] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(title) · \(status)").font(.app(.headline))
-            Text(text).font(.app(.subheadline)).fixedSize(horizontal: false, vertical: true)
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.tint, in: .rect(cornerRadius: 18)).accessibilityElement(children: .combine)
+            if steps.isEmpty { Text(text).font(.app(.subheadline)).fixedSize(horizontal: false, vertical: true) }
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                HStack(alignment: .firstTextBaseline, spacing: 6) { Text("\(i + 1).").fontWeight(.bold); Text(step).fixedSize(horizontal: false, vertical: true) }.font(.app(.subheadline))
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(bad ? Color.badTint : Color.tint, in: .rect(cornerRadius: 18)).accessibilityElement(children: .combine)
     }
 }
 
@@ -198,6 +226,8 @@ struct OfferView: View {
     @State private var work = Work()
     @State private var countering = false
     @State private var refusing = false
+    @State private var accepting = false
+    @State private var starting = false
     @State private var started: Deal?
     @State private var next: Int? // a new price after a «no» is a new offer
     private var current: Int { next ?? id }
@@ -208,13 +238,24 @@ struct OfferView: View {
         ScrollView {
             if let o = offer {
                 VStack(alignment: .leading, spacing: 12) {
-                    Callout(title: o.side == "buyer" ? L("Вы покупаете", "Сиз сотиб оляпсиз") : L("Вы продаёте", "Сиз сотяпсиз"), status: Say.status(offer: o), text: Say.text(offer: o))
+                    Callout(title: o.side == "buyer" ? L("Вы покупаете", "Сиз сотиб оляпсиз") : L("Вы продаёте", "Сиз сотяпсиз"), status: Say.status(offer: o), text: Say.text(offer: o), bad: ["declined", "closed"].contains(o.status),
+                            steps: o.status == "agreed" && deal == nil ? Say.next(offer: o) : [])
                     Head(listing: o.listing, caption: o.status == "agreed" ? L("Согласованная цена", "Келишилган нарх") : L("Предложенная цена", "Таклиф қилинган нарх"), price: o.price)
                     if o.price != o.asking { InfoRow(name: L("Цена в объявлении", "Эълондаги нарх"), value: sum(o.asking)).padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18)) }
                     buttons(o)
+                    if o.status == "agreed", let safe = o.fees?.safe, let fee = safe.fee, fee > 0 {
+                        SectionTitle(L("Безопасная сделка", "Хавфсиз битим"))
+                        VStack(spacing: 0) {
+                            InfoRow(name: L("Покупатель платит", "Харидор тўлайди"), value: sum(safe.total ?? o.price + fee)); Divider()
+                            InfoRow(name: L("Из них сбор Repass", "Шундан Repass йиғими"), value: sum(fee)); Divider()
+                            InfoRow(name: L("Продавец получает", "Сотувчи олади"), value: sum(safe.net ?? o.price))
+                        }.padding(.horizontal, 16).background(Color.surface, in: .rect(cornerRadius: 18))
+                    }
                     if let c = o.side == "buyer" ? o.seller : o.buyer {
                         ContactCard(title: o.side == "buyer" ? L("Продавец", "Сотувчи") : L("Покупатель", "Харидор"), contact: c, listing: o.side == "buyer" ? o.listing.id : nil)
+                        if o.side == "buyer" { SafetyNote() }
                     }
+                    AboutListing(item: o.listing)
                 }.padding(16)
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
         }
@@ -231,12 +272,24 @@ struct OfferView: View {
         .confirmationDialog(L("Отказаться от этой цены?", "Бу нархни рад этасизми?"), isPresented: $refusing, titleVisibility: .visible) {
             Button(offer?.can.withdraw == true ? L("Отозвать предложение", "Таклифни қайтариб олиш") : L("Отказаться", "Рад этиш"), role: .destructive) { work.run { _ = try await account.answer(offer: current, "decline") } }
         }
+        .alert(L("Согласиться на \(sum(offer?.price ?? 0))?", "\(sum(offer?.price ?? 0))га рози бўласизми?"), isPresented: $accepting) {
+            Button(L("Согласиться", "Розиман")) { work.run { _ = try await account.answer(offer: current, "accept") } }
+            Button(L("Отмена", "Бекор қилиш"), role: .cancel) {}
+        }
+        .alert(L("Начать безопасную сделку?", "Хавфсиз битим бошлансинми?"), isPresented: $starting, presenting: offer) { o in
+            Button(L("Отправить продавцу", "Сотувчига юбориш")) { work.run { started = try await account.safeDeal(listing: o.listing.id) } }
+            Button(L("Отмена", "Бекор қилиш"), role: .cancel) {}
+        } message: { o in
+            let fee = account.me?.safeFee ?? 0
+            Text(fee > 0 ? L("Цена \(sum(o.price)) и сбор Repass \(sum(fee)): всего вы заплатите оператору \(sum(o.price + fee)). Продавец получит деньги после переоформления.", "Нарх \(sum(o.price)) ва Repass йиғими \(sum(fee)): операторга жами \(sum(o.price + fee)) тўлайсиз. Сотувчи пулни қайта расмийлаштирилгандан кейин олади.")
+                 : L("Вы заплатите оператору Repass \(sum(o.price)). Продавец получит деньги после переоформления.", "Repass операторига \(sum(o.price)) тўлайсиз. Сотувчи пулни қайта расмийлаштирилгандан кейин олади."))
+        }
         .navigationDestination(item: $started) { DealView(id: $0.id) }
     }
 
     @ViewBuilder private func buttons(_ o: Offer) -> some View {
         if o.can.answer {
-            Button(L("Согласиться на \(sum(o.price))", "\(sum(o.price))га рози бўлиш")) { work.run { _ = try await account.answer(offer: current, "accept") } }.buttonStyle(MainButton())
+            Button(L("Согласиться на \(sum(o.price))", "\(sum(o.price))га рози бўлиш")) { accepting = true }.buttonStyle(MainButton())
             SideButton(L("Назвать свою цену", "Ўз нархимни айтиш")) { countering = true }
             SideButton(L("Отказаться", "Рад этиш"), role: .destructive) { refusing = true }
         } else if o.can.withdraw {
@@ -245,10 +298,8 @@ struct OfferView: View {
             if let deal {
                 NavigationLink(L("Открыть безопасную сделку", "Хавфсиз битимни очиш")) { DealView(id: deal.id) }.buttonStyle(MainButton())
             } else {
-                Button(L("Начать безопасную сделку", "Хавфсиз битимни бошлаш")) { work.run { started = try await account.safeDeal(listing: o.listing.id) } }.buttonStyle(MainButton())
-                if let fee = account.me?.safeFee, fee > 0 {
-                    Text(L("Сбор Repass \(sum(fee)). Всего \(sum(o.price + fee)).", "Repass йиғими \(sum(fee)). Жами \(sum(o.price + fee)).")).font(.app(.footnote)).foregroundStyle(Color.hint).frame(maxWidth: .infinity)
-                }
+                Button(L("Начать безопасную сделку", "Хавфсиз битимни бошлаш")) { account.tapped("safe", listing: o.listing.id); starting = true }.buttonStyle(MainButton())
+                Text(L("Если переоформить не получится, вернём всю сумму.", "Қайта расмийлаштириб бўлмаса, бутун суммани қайтарамиз.")).font(.app(.footnote)).foregroundStyle(Color.hint).padding(.horizontal, 4)
             }
         } else if o.can.again {
             Button(L("Предложить другую цену", "Бошқа нарх таклиф қилиш")) { countering = true }.buttonStyle(MainButton())
@@ -269,7 +320,7 @@ struct DealView: View {
         ScrollView {
             if let d = deal {
                 VStack(alignment: .leading, spacing: 12) {
-                    Callout(title: d.side == "buyer" ? L("Вы покупаете", "Сиз сотиб оляпсиз") : L("Вы продаёте", "Сиз сотяпсиз"), status: Say.status(deal: d), text: Say.text(deal: d))
+                    Callout(title: d.side == "buyer" ? L("Вы покупаете", "Сиз сотиб оляпсиз") : L("Вы продаёте", "Сиз сотяпсиз"), status: Say.status(deal: d), text: Say.text(deal: d), bad: ["declined", "cancelled"].contains(d.status))
                     Head(listing: d.listing, caption: L("Цена", "Нарх"), price: d.price)
                     if d.side == "buyer" && d.fee > 0 {
                         VStack(spacing: 0) {
@@ -286,6 +337,15 @@ struct DealView: View {
                         Button { openURL(support) } label: { Label(L("Написать оператору", "Операторга ёзиш"), systemImage: "paperplane.fill") }.buttonStyle(MainButton())
                     }
                     if d.can.quit { SideButton(L("Отменить сделку", "Битимни бекор қилиш"), role: .destructive) { quitting = true } }
+                    SectionTitle(L("Как проходит сделка", "Битим қандай ўтади"))
+                    Steps(items: [
+                        L("Продавец подтверждает сделку. Объявление на это время скрывается из каталога.", "Сотувчи битимни тасдиқлайди. Шу вақтда эълон каталогдан яширилади."),
+                        L("Покупатель переводит \(sum(d.total)) оператору Repass, а не продавцу.", "Харидор \(sum(d.total))ни сотувчига эмас, Repass операторига ўтказади."),
+                        L("Продавец переоформляет абонемент на покупателя по правилам клуба.", "Сотувчи абонементни клуб қоидалари бўйича харидорга қайта расмийлаштиради."),
+                        L("Оператор передаёт деньги продавцу.", "Оператор пулни сотувчига беради."),
+                    ])
+                    Text(L("Если переоформить абонемент не получилось, оператор возвращает покупателю всю сумму.", "Абонементни қайта расмийлаштириб бўлмаса, оператор харидорга бутун суммани қайтаради.")).font(.app(.footnote)).foregroundStyle(Color.hint).padding(.horizontal, 4)
+                    AboutListing(item: d.listing)
                 }.padding(16)
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
         }

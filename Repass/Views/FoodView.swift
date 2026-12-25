@@ -2,7 +2,6 @@ import SwiftUI
 
 struct FoodView: View {
     @Environment(Store.self) private var store
-    @Environment(\.openURL) private var openURL
     @State private var path = NavigationPath()
 
     var body: some View {
@@ -26,6 +25,10 @@ struct FoodView: View {
                                 }
                             }
                         }.scrollIndicators(.hidden).scrollClipDisabled()
+                        if let clips = kitchen.clips, !clips.isEmpty {
+                            SectionTitle(L("Блюда кухни", "Ошхона таомлари"))
+                            ClipRail(clips: clips)
+                        }
                         Text(kitchen.about).font(.app(.footnote)).foregroundStyle(Color.hint).padding(.horizontal, 4)
                     }
                     if !store.programs.isEmpty {
@@ -39,14 +42,7 @@ struct FoodView: View {
                     if let sales = store.kitchens?.sales, !sales.isEmpty {
                         SectionTitle(L("Продают остаток питания", "Қолган кунлар сотувда"))
                         ForEach(sales) { s in
-                            Button { openURL(Links.food) } label: {
-                                TicketShape(price: s.total) {
-                                    Text(s.partnerName).font(.app(.subheadline).weight(.semibold))
-                                    Text(L("Осталось \(s.days) дн.", "\(s.days) кун қолди")).font(.app(.headline))
-                                    Text(s.program).font(.app(.footnote)).foregroundStyle(Color.hint)
-                                    if s.off > 0 { Badge(text: L("Дешевле на \(s.off)%", "\(s.off)% арзон"), lime: true) }
-                                }
-                            }.buttonStyle(.plain)
+                            FoodSaleRow(sale: s)
                         }
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 24)
@@ -87,17 +83,40 @@ struct KitchenCover: View {
             }.clipShape(.rect(cornerRadius: 18)).accessibilityElement(children: .combine)
     }
 }
-/// What a longer order brings, two in a row.
+/// Somebody's remaining days of a kitchen's food; bought in the bot.
+struct FoodSaleRow: View {
+    let sale: FoodSale
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        Button { openURL(Links.food) } label: {
+            TicketShape(price: sale.total) {
+                Text(sale.partnerName).font(.app(.subheadline).weight(.semibold))
+                Text(L("Осталось \(sale.days) дн.", "\(sale.days) кун қолди")).font(.app(.headline))
+                Text(sale.program).font(.app(.footnote)).foregroundStyle(Color.hint)
+                if sale.off > 0 { Badge(text: L("Дешевле на \(sale.off)%", "\(sale.off)% арзон"), lime: true) }
+            }
+        }.buttonStyle(.plain)
+    }
+}
+/// What the days bring, two in a row: a big figure and a few words.
 struct Perks: View {
     let quotes: [Partner.Quote]
+    private var items: [(icon: String, big: String, small: String)] {
+        quotes.compactMap { q in
+            if q.percent > 0 { return ("percent", "−\(q.percent)%", L("скидка на \(q.days) пробных дня", "\(q.days) синов кунига чегирма")) }
+            if q.cashback > 0 { return ("dollarsign.circle", "+" + money(q.cashback), L("сум кэшбэк за \(q.days) дней", "сўм кешбэк, \(q.days) кун учун")) }
+            if q.giftDays > 0 { return ("gift", L("+\(q.giftDays) день", "+\(q.giftDays) кун"), L("в подарок за \(q.days) дней", "совға, \(q.days) кун учун")) }
+            return nil
+        } + [("shippingbox", "0 " + L("сум", "сўм"), L("доставка по Ташкенту", "Тошкент бўйлаб етказиш"))]
+    }
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-            ForEach(quotes) { q in
+            ForEach(items, id: \.big) { x in
                 HStack(spacing: 10) {
-                    Image(systemName: q.perk.icon).font(.system(size: 16, weight: .medium)).frame(width: 38, height: 38).background(Color.tint, in: .rect(cornerRadius: 11)).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(q.perk.text).font(.app(.footnote).weight(.semibold))
-                        Text(L("\(q.days) дн.", "\(q.days) кун")).font(.app(.caption)).foregroundStyle(Color.hint)
+                    Image(systemName: x.icon).font(.system(size: 16, weight: .medium)).frame(width: 38, height: 38).background(Color.tint, in: .rect(cornerRadius: 11)).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(x.big).font(.display(.callout)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(x.small).font(.app(.caption)).foregroundStyle(Color.hint).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }.padding(12).frame(maxHeight: .infinity).background(Color.surface, in: .rect(cornerRadius: 18)).accessibilityElement(children: .combine)

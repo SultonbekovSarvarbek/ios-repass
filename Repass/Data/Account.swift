@@ -26,6 +26,12 @@ struct Offer: Decodable, Identifiable, Hashable {
     let can: Can
     let seller: Contact?
     let buyer: Contact?
+    /// Once agreed: what a safe deal costs at this price.
+    struct Fees: Decodable, Hashable {
+        struct Safe: Decodable, Hashable { let fee: Int?, total: Int?, net: Int? }
+        let safe: Safe?
+    }
+    let fees: Fees?
 }
 struct Deal: Decodable, Identifiable, Hashable {
     struct Can: Decodable, Hashable { let answer: Bool, quit: Bool }

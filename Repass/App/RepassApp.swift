@@ -105,7 +105,6 @@ struct RootView: View {
             PassesView().toolbar(.hidden, for: .tabBar).tag(MainTab.mine)
             MoreView().toolbar(.hidden, for: .tabBar).tag(MainTab.more)
         }
-        .environment(\.mainTab, $tab)
         .font(.app(.body))
         .sheet(isPresented: $account.askLogin) { LoginView() }
         #if DEBUG
@@ -114,7 +113,8 @@ struct RootView: View {
             if UserDefaults.standard.bool(forKey: "openLogin") { account.askLogin = true }
         }
         #endif
-        .sheet(isPresented: Binding { account.route != nil } set: { if !$0 { account.route = nil } }) { if let r = account.route { RouteView(route: r).id(r) } }
+        .sheet(isPresented: Binding { account.route != nil } set: { if !$0 { account.route = nil } }) { if let r = account.route { RouteView(route: r).id(r).font(.app(.body)) } }
+        .environment(\.mainTab, $tab)
     }
 }
 

@@ -5,15 +5,16 @@ struct CatalogView: View {
     @Environment(Store.self) private var store
     @Environment(\.mainTab) private var tab
     @State private var path = NavigationPath()
-    @State private var club = ""
-    @State private var city = ""
+    @State private var filter = CatalogFilter()
+    @State private var showFilters = false
+    @Environment(\.openURL) private var openURL
     @State private var sort = Sort.fresh
     @State private var onlyFavourites = false
     @State private var showAlerts = false
 
     private var shown: [Listing] {
         let rows = store.listings.filter {
-            !store.hidden.contains($0.id) && (club.isEmpty || $0.club == club) && (city.isEmpty || $0.city == city)
+            !store.hidden.contains($0.id) && filter.fits($0)
                 && (!onlyFavourites || store.favourites.contains($0.id))
         }
         switch sort {
@@ -22,8 +23,8 @@ struct CatalogView: View {
         case .long: return rows.filter { !$0.sold }.sorted { $0.endDate > $1.endDate }
         }
     }
-    private var clubs: [String] { Names.clubOrder.filter { code in store.listings.contains { $0.club == code } } }
-    private var cities: [String] { Array(Set(store.listings.map(\.city))).sorted { Names.city($0) < Names.city($1) } }
+    private var vip: [Listing] { sort == .fresh ? shown.filter { $0.vip == true && !$0.sold } : [] }
+    private var sales: [FoodSale] { onlyFavourites ? [] : Array((store.kitchens?.sales ?? []).prefix(3)) }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -36,9 +37,7 @@ struct CatalogView: View {
                     HStack(alignment: .center) { PageTitle(L("Абонементы", "Абонементлар")); LangSwitch() }
                     filters
                     if !onlyFavourites {
-                        Button { tab.wrappedValue = .food } label: {
-                            Banner(title: L("Питание по подписке", "Обуна бўйича овқат"), text: L("Рационы от кухонь-партнёров с доставкой по Ташкенту", "Ҳамкор ошхоналардан рационлар, Тошкент бўйлаб етказиш")) { Image(systemName: "fork.knife").font(.system(size: 22, weight: .medium)) }
-                        }.buttonStyle(.plain)
+                        FoodPromo(catalog: true)
                         NavigationLink { SafeDealView() } label: {
                             Banner(title: L("Безопасная сделка", "Хавфсиз битим"), text: L("Абонемент оформят на вас, или мы вернём деньги", "Абонемент номингизга ўтказилади ёки пулни қайтарамиз")) { Image(systemName: "checkmark.shield").font(.system(size: 24, weight: .medium)) }
                         }.buttonStyle(.plain)
@@ -50,60 +49,79 @@ struct CatalogView: View {
                                                systemImage: onlyFavourites ? "heart" : "magnifyingglass",
                                                description: Text(onlyFavourites ? L("Нажмите на сердечко в объявлении", "Эълондаги юракчани босинг") : L("Измените фильтры", "Филтрларни ўзгартиринг")))
                     }
-                    ForEach(shown) { item in NavigationLink(value: item) { Ticket(item: item) }.buttonStyle(.plain) }
+                    if !vip.isEmpty {
+                        SectionTitle(L("VIP-объявления", "VIP-эълонлар"))
+                        ForEach(vip) { row($0) }
+                    }
+                    if !sales.isEmpty {
+                        SectionTitle(L("Продают остаток питания", "Қолган кунлар сотувда"))
+                        ForEach(sales) { FoodSaleRow(sale: $0) }
+                    }
+                    if !(vip.isEmpty && sales.isEmpty) { SectionTitle(L("Абонементы", "Абонементлар")) }
+                    ForEach(shown.filter { x in !vip.contains { $0.id == x.id } }) { row($0) }
+                    if store.loaded && !onlyFavourites {
+                        Button { showAlerts = true } label: { Label(L("Сообщить о новых", "Янгиларидан хабар бериш"), systemImage: "bell") }.buttonStyle(GhostButton())
+                    }
                 }.padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(Color.page)
             .navigationDestination(for: Listing.self) { ListingView(item: $0) }
             .navigationDestination(isPresented: $showAlerts) { AlertsView() }
             .mainPage()
+            .sheet(isPresented: $showFilters) { FilterSheet(listings: store.listings.filter { !$0.sold }, apply: { filter = $0 }, draft: filter).font(.app(.body)) }
             .refreshable { await store.loadCatalog() }
             .task {
                 if !store.loaded { await store.loadCatalog() }
+                if !store.foodLoaded { await store.loadFood() } // the remaining days on sale
                 #if DEBUG
                 let id = UserDefaults.standard.integer(forKey: "openListing")
+                if UserDefaults.standard.bool(forKey: "openFilters") { showFilters = true }
                 if id > 0, path.isEmpty, let x = id == 1 ? store.listings.first : store.listings.first(where: { $0.id == id }) { path.append(x) }
                 #endif
             }
         }
     }
 
+    private func row(_ item: Listing) -> some View { NavigationLink(value: item) { Ticket(item: item) }.buttonStyle(.plain) }
+
     private var filters: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                Button { showFilters = true } label: { Chip(text: L("Фильтры", "Филтрлар"), icon: "slider.horizontal.3", count: filter.count) }.buttonStyle(.plain)
                 Menu {
                     Picker("", selection: $sort) {
                         Text(L("Сначала новые", "Аввал янгилари")).tag(Sort.fresh)
                         Text(L("Сначала дешевле", "Аввал арзонлари")).tag(Sort.cheap)
                         Text(L("Дольше срок", "Муддати узунроқ")).tag(Sort.long)
                     }
-                } label: { Chip(text: [.fresh: L("Новые", "Янги"), .cheap: L("Дешевле", "Арзон"), .long: L("Дольше", "Узоқ")][sort]!, on: sort != .fresh) }
-                Menu {
-                    Picker("", selection: $city) {
-                        Text(L("Все города", "Барча шаҳарлар")).tag("")
-                        ForEach(cities, id: \.self) { Text(Names.city($0)).tag($0) }
-                    }
-                } label: { Chip(text: city.isEmpty ? L("Город", "Шаҳар") : Names.city(city), on: !city.isEmpty) }
-                if clubs.count > 1 {
-                    Menu {
-                        Picker("", selection: $club) {
-                            Text(L("Все клубы", "Барча клублар")).tag("")
-                            ForEach(clubs, id: \.self) { Text(Names.club($0)).tag($0) }
-                        }
-                    } label: { Chip(text: club.isEmpty ? L("Клуб", "Клуб") : Names.club(club), on: !club.isEmpty) }
-                }
+                } label: { Chip(text: [.fresh: L("Новые", "Янги"), .cheap: L("Дешевле", "Арзон"), .long: L("Дольше", "Узоқ")][sort]!, icon: "arrow.up.arrow.down", on: sort != .fresh) }
+                if !filter.club.isEmpty { chosen(Names.club(filter.club), \.club) }
+                if !filter.city.isEmpty { chosen(Names.city(filter.city), \.city) }
+                if !filter.pay.isEmpty { chosen(CatalogFilter.payName(filter.pay), \.pay) }
+                Button { openURL(Links.group) } label: { Chip(text: L("Группа Repass", "Repass гуруҳи"), icon: "person.2") }.buttonStyle(.plain)
             }
         }.scrollIndicators(.hidden).scrollClipDisabled()
+    }
+    private func chosen(_ name: String, _ key: WritableKeyPath<CatalogFilter, String>) -> some View {
+        Button { filter[keyPath: key] = "" } label: { Chip(text: name, tail: "xmark", on: true) }.buttonStyle(.plain).accessibilityHint(L("Убрать фильтр", "Филтрни олиб ташлаш"))
     }
 }
 
 struct Chip: View {
-    let text: String, on: Bool
+    let text: String
+    var icon: String?, tail: String?
+    var count = 0
+    var on = false
     var body: some View {
-        HStack(spacing: 5) { Text(text); Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)) }
-            .font(.app(.subheadline).weight(.medium)).padding(.horizontal, 14).padding(.vertical, 10)
-            .foregroundStyle(on ? Color.onAccent : Color.primary)
-            .background(on ? Color.accent : Color.surface, in: .capsule).overlay { Capsule().strokeBorder(on ? .clear : Color.line, lineWidth: 1.5) }
+        HStack(spacing: 7) {
+            if let icon { Image(systemName: icon).font(.system(size: 14, weight: .medium)) }
+            Text(text)
+            if count > 0 { Text("\(count)").font(.app(.caption).weight(.semibold)).foregroundStyle(Color.onAccent).frame(minWidth: 20, minHeight: 20).background(Color.accent, in: .circle) }
+            if let tail { Image(systemName: tail).font(.system(size: 11, weight: .semibold)) }
+        }
+        .font(.app(.subheadline).weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 40)
+        .foregroundStyle(on ? Color.onAccent : Color.primary)
+        .background(on ? Color.accent : Color.surface, in: .capsule).overlay { Capsule().strokeBorder(on ? .clear : Color.line, lineWidth: 1.5) }.contentShape(.capsule)
     }
 }
 
@@ -134,6 +152,7 @@ struct Offline: View {
 
 struct ClubTag: View {
     let club: String
+    var verified = false
     var body: some View {
         HStack(spacing: 7) {
             Group {
@@ -141,7 +160,13 @@ struct ClubTag: View {
                 else if Names.clubs[club] != nil { Image("club-\(club)").resizable().scaledToFill() }
                 else { Color.line }
             }.frame(width: 24, height: 24).clipShape(.circle).accessibilityHidden(true)
-            Text(Names.club(club)).font(.app(.subheadline).weight(.semibold))
+            Text(Names.club(club)).font(.app(.subheadline).weight(.semibold)).lineLimit(1)
+            if verified {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark").font(.system(size: 7, weight: .black)).foregroundStyle(Color.ink).frame(width: 15, height: 15).background(Color.lime, in: .circle)
+                    Text(L("Проверено", "Текширилган")).font(.app(.caption).weight(.semibold)).lineLimit(1)
+                }.fixedSize()
+            }
         }
     }
 }
@@ -149,6 +174,7 @@ struct ClubTag: View {
 /// A ticket: what it is on the left, the price on the tear-off stub.
 struct TicketShape<Main: View>: View {
     let price: Int
+    var note: String?
     @ViewBuilder let main: Main
     var body: some View {
         HStack(spacing: 0) {
@@ -156,6 +182,7 @@ struct TicketShape<Main: View>: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(money(price)).font(.display(.callout)).tracking(-0.15).lineLimit(1).minimumScaleFactor(0.7)
                 Text(L("сум", "сўм")).font(.app(.caption)).foregroundStyle(Color.hint)
+                if let note { Text(note).font(.app(.caption).weight(.semibold)) }
             }
             .padding(.horizontal, 14).frame(width: 132, alignment: .trailing).frame(maxHeight: .infinity)
             .overlay(alignment: .leading) {
@@ -177,14 +204,25 @@ struct TicketShape<Main: View>: View {
 struct Ticket: View {
     let item: Listing
     var body: some View {
-        TicketShape(price: item.price) {
-            ClubTag(club: item.club)
+        TicketShape(price: item.price, note: item.feeOnTop != true && item.priceNegotiable && !item.sold ? L("договорная", "келишилади") : nil) {
+            ClubTag(club: item.club, verified: item.verified)
             Text(item.title).font(.app(.headline))
             Text([Names.city(item.city), item.end.map { L("до \(Day.text($0))", "\(Day.text($0)) гача") }].compactMap { $0 }.joined(separator: " · "))
                 .font(.app(.footnote)).foregroundStyle(Color.hint)
             if item.sold { Badge(text: L("Продано", "Сотилди"), lime: false) }
-            else if let saving = item.monthCost?.saving { Badge(text: L("Выгода \(saving)%", "\(saving)% фойда"), lime: true) }
+            else {
+                if item.vip == true || item.top == true || item.isPromo {
+                    HStack(spacing: 6) {
+                        if item.vip == true { Badge(text: "VIP", lime: true) }
+                        if item.top == true { Badge(text: L("ТОП", "ТОП"), lime: true) }
+                        if item.isPromo { Badge(text: L("Промокод", "Промокод"), lime: false) }
+                    }
+                }
+                if item.installment != nil, let p = item.payment { Badge(text: p, lime: false) }
+            }
+            if !item.sold, let saving = item.monthCost?.saving { Badge(text: L("Выгода \(saving)%", "\(saving)% фойда"), lime: true) }
         }
+        .overlay { if item.vip == true && !item.sold { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.lime, lineWidth: 2) } }
         .opacity(item.sold ? 0.6 : 1).accessibilityElement(children: .combine)
     }
 }

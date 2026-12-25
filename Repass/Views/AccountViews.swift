@@ -80,7 +80,7 @@ struct MyListingsView: View {
             Button(a.action == "sold" ? L("Да, продан", "Ҳа, сотилди") : L("Снять", "Олиб ташлаш"), role: a.action == "sold" ? nil : .destructive) { work.run { try await account.own(a.id, a.action) } }
         }
     }
-    private static func status(_ s: String) -> String {
+    static func status(_ s: String) -> String {
         switch s {
         case "unpaid": L("Не оплачено", "Тўланмаган")
         case "pending": L("На проверке", "Текширувда")
