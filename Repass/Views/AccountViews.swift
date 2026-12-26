@@ -46,6 +46,7 @@ struct MyListingsView: View {
     @State private var work = Work()
     @State private var loaded = false
     @State private var asked: (id: Int, action: String)?
+    @State private var changing: OwnListing?
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
@@ -60,6 +61,10 @@ struct MyListingsView: View {
                         Text(sum(x.price)).font(.display(.title3))
                         Text("№\(x.id) · \(Names.city(x.city))" + (Day.parse(x.endDate).map { L(" · до \(Day.text($0))", " · \(Day.text($0)) гача") } ?? "")).font(.app(.footnote)).foregroundStyle(Color.hint)
                         if let r = x.rejectReason, !r.isEmpty { Text(r).font(.app(.subheadline)) }
+                        if x.canChange {
+                            Button(L("Изменить срок, заморозку, описание", "Муддат, музлатиш, тавсифни ўзгартириш")) { changing = x }
+                                .font(.app(.subheadline).weight(.semibold)).padding(.top, 2)
+                        }
                         if x.canSold || x.canWithdraw {
                             HStack {
                                 if x.canSold { Button(L("Продано", "Сотилди")) { asked = (x.id, "sold") } }
@@ -74,6 +79,7 @@ struct MyListingsView: View {
         .background(Color.page).navigationTitle(L("Мои объявления", "Эълонларим")).navigationBarTitleDisplayMode(.inline)
         .working(work)
         .refreshable { try? await account.loadMine() }
+        .sheet(item: $changing) { TermsSheet(listing: $0) }
         .task { do { try await account.loadMine() } catch { if !(error is CancellationError) { work.problem = error.localizedDescription } }; loaded = true }
         .confirmationDialog(asked?.action == "sold" ? L("Абонемент продан? Объявление уйдёт из каталога.", "Абонемент сотилдими? Эълон каталогдан олинади.") : L("Снять объявление с продажи?", "Эълон сотувдан олинсинми?"),
                             isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, titleVisibility: .visible, presenting: asked) { a in
@@ -90,6 +96,71 @@ struct MyListingsView: View {
         case "sold": L("Продано", "Сотилган")
         case "expired": L("Срок вышел", "Муддати ўтган")
         default: L("Снято", "Олиб ташланган")
+        }
+    }
+}
+
+struct TermsSheet: View {
+    let listing: OwnListing
+    @Environment(Account.self) private var account
+    @Environment(\.dismiss) private var dismiss
+    @State private var n: Int?
+    @State private var unit: String
+    @State private var freeze: Int?
+    @State private var text: String
+    @State private var work = Work()
+
+    init(listing: OwnListing) {
+        self.listing = listing
+        _n = State(initialValue: listing.left.n > 0 ? listing.left.n : nil)
+        _unit = State(initialValue: listing.left.n > 0 ? listing.left.unit : "m")
+        _freeze = State(initialValue: (listing.freezeDays ?? 0) > 0 ? listing.freezeDays : nil)
+        _text = State(initialValue: listing.description ?? "")
+    }
+    private var left: OwnListing.Left { .init(n: n ?? 0, unit: unit) }
+    /// The number shown now keeps the exact date; another one is counted from today, as the server does.
+    private var end: Date? {
+        guard left.n > 0, left.n <= (unit == "m" ? 36 : 1000) else { return nil }
+        if left == listing.left { return Day.parse(listing.endDate) }
+        return Day.calendar.date(byAdding: unit == "m" ? .month : .day, value: left.n, to: .now)
+    }
+    private var changed: Bool { left != listing.left || (freeze ?? 0) != (listing.freezeDays ?? 0) || text != (listing.description ?? "") }
+    private var ready: Bool { end != nil && (0...365).contains(freeze ?? 0) && changed }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(L("Число", "Сон"), value: $n, format: .number.grouping(.never)).keyboardType(.numberPad).font(.title2.bold())
+                    Picker(L("Единица", "Бирлик"), selection: $unit) { Text(L("месяцев", "ой")).tag("m"); Text(L("дней", "кун")).tag("d") }.pickerStyle(.segmented)
+                } header: { Text(L("Сколько осталось", "Қанча қолди")) } footer: {
+                    Text(end.map { L("Действует до \(Day.text($0))", "\(Day.text($0)) гача амал қилади") } ?? L("От 1 дня до 36 месяцев.", "1 кундан 36 ойгача."))
+                }
+                Section {
+                    TextField("0", value: $freeze, format: .number.grouping(.never)).keyboardType(.numberPad)
+                } header: { Text(L("Дней заморозки осталось", "Қолган музлатиш кунлари")) } footer: {
+                    Text(L("До 365. Нет заморозки: оставьте пустым.", "365 гача. Музлатиш бўлмаса, бўш қолдиринг."))
+                }
+                Section {
+                    TextField(L("Без телефонов, @username и ссылок", "Телефон, @username ва ҳаволаларсиз"), text: $text, axis: .vertical).lineLimit(4...10)
+                } header: { Text(L("Описание", "Тавсиф")) } footer: {
+                    Text(L("После отправки объявление скроется из каталога, пока его не проверит администратор.", "Юборилгач, администратор текширгунча эълон каталогда кўринмайди.")
+                         + (listing.priceAuto == true ? "" : L(" Цена останется прежней.", " Нарх ўзгармайди.")))
+                }
+                Section { Button(L("Отправить на проверку", "Текширувга юбориш")) { submit() }.buttonStyle(MainButton()).disabled(!ready).opacity(ready ? 1 : 0.4).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+            }
+            .scrollContentBackground(.hidden).background(Color.page)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(L("Изменить", "Ўзгартириш")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Отмена", "Бекор қилиш")) { dismiss() } } }
+            .working(work)
+        }
+    }
+    private func submit() {
+        guard ready else { return }
+        work.run {
+            try await account.change(listing.id, left: left, freeze: freeze ?? 0, description: text)
+            dismiss()
         }
     }
 }

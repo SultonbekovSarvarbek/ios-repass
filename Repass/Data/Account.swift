@@ -60,6 +60,14 @@ struct OwnListing: Decodable, Identifiable, Hashable {
     let club: String, city: String, endDate: String, status: String
     let rejectReason: String?
     let canSold: Bool, canWithdraw: Bool
+    struct Left: Codable, Hashable { var n: Int; var unit: String }  // "m" months, "d" days
+    let left: Left
+    let freezeDays: Int?
+    let description: String?
+    let kind: String
+    let canEdit: Bool
+    let priceAuto: Bool?  // absent: a server from before the short edit
+    var canChange: Bool { canEdit && kind != "promo" && priceAuto != nil }
 }
 
 struct Failure: LocalizedError {
@@ -281,6 +289,13 @@ final class Account {
     func own(_ id: Int, _ action: String) async throws {
         let _: Done = try await call("POST", "api/listings/\(id)/\(action)", [:])
         try await loadMine()
+    }
+
+    /// The time left, the freeze days and the text; the listing is checked again before it is back in the catalog.
+    func change(_ id: Int, left: OwnListing.Left, freeze: Int, description: String) async throws {
+        let _: Done = try await call("POST", "api/listings/\(id)/terms",
+                                     ["left": ["n": left.n, "unit": left.unit], "freeze_days": freeze, "description": description])
+        try? await loadMine()
     }
 
     // MARK: pushes
