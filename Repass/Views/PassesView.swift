@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PassesView: View {
     @Environment(Passes.self) private var passes
+    @Environment(Account.self) private var account
     @State private var editing: Pass?
     @State private var denied = false
 
@@ -9,16 +10,23 @@ struct PassesView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    BrandBar { RoundButton(icon: "plus", name: L("Добавить абонемент", "Абонемент қўшиш")) { editing = Pass() } }
+                    BrandBar { RoundButton(icon: "plus", name: L("Следить за сроком", "Муддатни кузатиш")) { editing = Pass() } }
                     PageTitle(L("Мои абонементы", "Абонементларим"))
+                    SellBanner()
+                    if account.me?.apple == false {
+                        NavigationLink { MyListingsView() } label: {
+                            HStack { Label(L("Мои объявления", "Эълонларим"), systemImage: "ticket"); Spacer(); Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.hint) }.card()
+                        }.buttonStyle(.plain)
+                    }
+                    SectionTitle(L("Напоминания о сроке", "Муддат эслатмалари"))
                     if passes.items.isEmpty {
                         ContentUnavailableView {
                             Label(L("Следите за своим абонементом", "Абонементингизни кузатиб боринг"), systemImage: "calendar.badge.clock")
                         } description: {
                             Text(L("Добавьте даты: покажем, сколько осталось, и напомним за 30, 7 и 1 день до конца.", "Саналарни қўшинг: қанча қолганини кўрсатамиз ва тугашига 30, 7 ва 1 кун қолганда эслатамиз."))
                         } actions: {
-                            Button(L("Добавить абонемент", "Абонемент қўшиш")) { editing = Pass() }.buttonStyle(MainButton())
-                        }.padding(.top, 40)
+                            Button(L("Указать даты", "Саналарни киритиш")) { editing = Pass() }.buttonStyle(MainButton())
+                        }
                     }
                     ForEach(passes.items) { pass in Button { editing = pass } label: { PassCard(pass: pass) }.buttonStyle(.plain) }
                 }.padding(.horizontal, 16).padding(.bottom, 24)
@@ -66,11 +74,11 @@ struct PassForm: View {
                 DatePicker(L("Начало", "Бошланиши"), selection: $pass.start, displayedComponents: .date)
                 DatePicker(L("Окончание", "Тугаши"), selection: $pass.end, in: pass.start..., displayedComponents: .date)
                 Section { Toggle(L("Напомнить до окончания", "Тугашидан олдин эслатиш"), isOn: $pass.remind) } footer: {
-                    Text(L("Данные хранятся только на этом iPhone.", "Маълумотлар фақат шу iPhone'да сақланади."))
+                    Text(L("Это личное напоминание: другие его не видят, на продажу абонемент не выставляется. Данные хранятся только на этом iPhone.", "Бу шахсий эслатма: уни бошқалар кўрмайди, абонемент сотувга қўйилмайди. Маълумотлар фақат шу iPhone'да сақланади."))
                 }
                 if !isNew { Button(L("Удалить", "Ўчириш"), role: .destructive) { onDelete(); dismiss() } }
             }
-            .navigationTitle(isNew ? L("Новый абонемент", "Янги абонемент") : L("Абонемент", "Абонемент")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(isNew ? L("Напоминание", "Эслатма") : L("Абонемент", "Абонемент")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Отмена", "Бекор қилиш")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(L("Сохранить", "Сақлаш")) { onSave(pass); dismiss() } }

@@ -62,7 +62,8 @@ Repass — независимый сервис. Он не связан с клу
 | Contact Info → Phone Number | телефон для второй стороны сделки |
 | Identifiers → User ID | номер аккаунта (Telegram или Apple) |
 | Identifiers → Device ID | адрес устройства для уведомлений |
-| User Content → Other User Content | предложения цены и подписки |
+| User Content → Photos or Videos | скриншоты абонемента, который продают |
+| User Content → Other User Content | объявления, предложения цены и подписки |
 | Usage Data → Product Interaction | какие объявления и контакты открывали |
 
 Для каждого одинаково: цель **App Functionality**, linked to identity — **Yes**, tracking — **No**.
@@ -89,10 +90,13 @@ Repass is a native catalog of fitness memberships resold by their owners and of 
   guideline 3.1.3(e) they are not sold with in-app purchase. The app takes no payments. In a safe deal the buyer pays
   our operator directly; "Заказать в Telegram" (Order in Telegram) opens our Telegram bot @repass_uz_bot for meals.
 - The app sells no digital content or features.
+- A user signed in with Telegram can list their own gym membership for sale ("Мои" → "Продать абонемент"). Placing a
+  listing costs 30,000 UZS, stated at the top of the form. The app does not take this payment and has no link to it: the
+  invoice is sent by our bot to the user's Telegram chat.
 - Listings are written by users and each one is approved by our moderators before it is shown. On a listing, the "…"
   menu has "Пожаловаться" (Report) and "Скрыть объявление" (Hide). Contact: Telegram @s_sarvar.
 - Push notifications are sent only about the user's own offers, deals, listings and the alerts they set up.
-- The "Мои" (Mine) tab tracks the user's own membership on the device and schedules local notifications.
+- The "Мои" (Mine) tab also tracks the user's own membership on the device and schedules local notifications.
 - The language (Russian / Uzbek) is changed in the "Ещё" (More) tab.
 - Repass is independent. Club names and logos only identify whose membership is being resold.
 

@@ -13,6 +13,29 @@ struct Me: Decodable, Equatable {
     let waiting: Int
     let safeFee: Int
     let supportUrl: String
+    let sell: SellRules?  // absent: a server from before the form
+}
+struct SellRules: Decodable, Equatable {
+    let fee: Int, shotRequired: Bool, cities: [String], max: Int, descMax: Int
+    let commission: Int, installmentFee: Int  // percent of a safe deal; sums when paid month by month
+    let autoPrice: Bool  // 1Fit's price is the recommended one, the seller does not name it
+    /// The seller names their own price; buyers see it with the commission. Counted as on the server.
+    func shown(_ own: Int) -> Int { own + (own * commission + 50) / 100 }
+    /// The round sum to type so that buyers see about `shown`.
+    func own(of shown: Int) -> Int { commission > 0 ? Swift.max(1000, shown * 100 / (100 + commission) / 1000 * 1000) : shown }
+}
+struct Uploaded: Decodable {
+    struct Read: Decodable { let endDate: String?, freezeDays: Int?, bonusDays: Int? }
+    let fileId: String, sig: String, read: Read?
+}
+struct Advice: Decodable { let recommended: Int, saving: Int }
+/// A listing just sent, or its bill asked for again. `billed`: the bill is in the chat with the bot.
+struct Placed: Decodable {
+    let id: Int, unpaid: Bool?, billed: Bool?
+    static func bill(_ sent: Bool) -> String {
+        sent ? L("Счёт за размещение пришёл в чат с ботом Repass в Telegram. После оплаты объявление уйдёт на проверку.", "Жойлаш ҳисоби Telegram’даги Repass боти чатига келди. Тўловдан кейин эълон текширувга кетади.")
+            : L("Бот не смог написать вам в Telegram. Откройте @repass_uz_bot, нажмите «Старт», а потом запросите счёт ещё раз в «Моих объявлениях».", "Бот сизга Telegram’да ёза олмади. @repass_uz_bot ни очиб, «Старт» босинг, кейин «Эълонларим» бўлимида ҳисобни қайта сўранг.")
+    }
 }
 struct Contact: Decodable, Hashable { let name: String?; let phone: String?; let username: String? }
 
@@ -66,6 +89,7 @@ struct OwnListing: Decodable, Identifiable, Hashable {
     let description: String?
     let kind: String
     let canEdit: Bool
+    let live: Bool?, canPay: Bool?
     let priceAuto: Bool?  // absent: a server from before the short edit
     var canChange: Bool { canEdit && kind != "promo" && priceAuto != nil }
 }
@@ -147,10 +171,10 @@ final class Account {
 
     // MARK: requests
 
-    func call<T: Decodable>(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> T {
+    func call<T: Decodable>(_ method: String, _ path: String, _ body: [String: Any]? = nil, form: (data: Data, type: String)? = nil) async throws -> T {
         var request = URLRequest(url: API.base.appending(path: path))
         request.httpMethod = method
-        request.timeoutInterval = 20
+        request.timeoutInterval = form == nil ? 20 : 90 // a picture goes up and is read there
         request.setValue(Lang.current, forHTTPHeaderField: "Accept-Language")
         let used = token
         if let used { request.setValue("app \(used)", forHTTPHeaderField: "Authorization") }
@@ -158,6 +182,7 @@ final class Account {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
+        if let form { request.httpBody = form.data; request.setValue(form.type, forHTTPHeaderField: "Content-Type") }
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: request) }
         catch { if API.cancelled(error) { throw CancellationError() }; throw Failure.network }
@@ -297,6 +322,26 @@ final class Account {
                                      ["left": ["n": left.n, "unit": left.unit], "freeze_days": freeze, "description": description])
         try? await loadMine()
     }
+
+    // MARK: selling
+
+    func upload(screenshot jpeg: Data) async throws -> Uploaded {
+        let edge = "repass-\(UUID().uuidString)"
+        var body = Data("--\(edge)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"screenshot.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+        body.append(jpeg)
+        body.append(Data("\r\n--\(edge)--\r\n".utf8))
+        return try await call("POST", "api/screenshot", form: (body, "multipart/form-data; boundary=\(edge)"))
+    }
+    private struct Advised: Decodable { let advice: Advice? }
+    func advice(end: Date, bonus: Int) async throws -> Advice? {
+        (try await call("POST", "api/advice", ["club": "1fit", "end_date": Day.code(end), "bonus_days": bonus]) as Advised).advice
+    }
+    func place(_ draft: [String: Any]) async throws -> Placed {
+        let placed: Placed = try await call("POST", "api/listings", draft)
+        try? await loadMine()
+        return placed
+    }
+    func billAgain(_ id: Int) async throws -> Placed { try await call("POST", "api/listings/\(id)/invoice", [:]) }
 
     // MARK: pushes
 

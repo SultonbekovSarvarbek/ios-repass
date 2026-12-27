@@ -47,13 +47,15 @@ struct MyListingsView: View {
     @State private var loaded = false
     @State private var asked: (id: Int, action: String)?
     @State private var changing: OwnListing?
+    @State private var billed: String?
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
+                if loaded { SellBanner() }
                 if !loaded { ProgressView().padding(.top, 80) }
                 else if account.mine.isEmpty {
                     ContentUnavailableView(L("Объявлений пока нет", "Ҳозирча эълон йўқ"), systemImage: "ticket",
-                                           description: Text(L("Разместить абонемент можно в Telegram-боте Repass.", "Абонементни Repass Telegram-ботида жойлаш мумкин."))).padding(.top, 40)
+                                           description: Text(L("Заполните форму, и после проверки покупатели увидят ваш абонемент.", "Формани тўлдиринг, текширувдан кейин харидорлар абонементингизни кўради."))).padding(.top, 40)
                 }
                 ForEach(account.mine) { x in
                     VStack(alignment: .leading, spacing: 10) {
@@ -61,6 +63,13 @@ struct MyListingsView: View {
                         Text(sum(x.price)).font(.display(.title3))
                         Text("№\(x.id) · \(Names.city(x.city))" + (Day.parse(x.endDate).map { L(" · до \(Day.text($0))", " · \(Day.text($0)) гача") } ?? "")).font(.app(.footnote)).foregroundStyle(Color.hint)
                         if let r = x.rejectReason, !r.isEmpty { Text(r).font(.app(.subheadline)) }
+                        if x.status == "unpaid" {
+                            Text(L("Уйдёт на проверку после оплаты. Счёт в чате с ботом Repass в Telegram.", "Тўловдан кейин текширувга кетади. Ҳисоб Telegram’даги Repass боти чатида.")).font(.app(.subheadline))
+                            if x.canPay == true {
+                                Button(L("Прислать счёт ещё раз", "Ҳисобни қайта юбориш")) { work.run { billed = Placed.bill((try await account.billAgain(x.id)).billed == true) } }
+                                    .font(.app(.subheadline).weight(.semibold)).padding(.top, 2)
+                            }
+                        }
                         if x.canChange {
                             Button(L("Изменить срок, заморозку, описание", "Муддат, музлатиш, тавсифни ўзгартириш")) { changing = x }
                                 .font(.app(.subheadline).weight(.semibold)).padding(.top, 2)
@@ -80,6 +89,7 @@ struct MyListingsView: View {
         .working(work)
         .refreshable { try? await account.loadMine() }
         .sheet(item: $changing) { TermsSheet(listing: $0) }
+        .alert(billed ?? "", isPresented: Binding { billed != nil } set: { if !$0 { billed = nil } }) { Button("OK") {} }
         .task { do { try await account.loadMine() } catch { if !(error is CancellationError) { work.problem = error.localizedDescription } }; loaded = true }
         .confirmationDialog(asked?.action == "sold" ? L("Абонемент продан? Объявление уйдёт из каталога.", "Абонемент сотилдими? Эълон каталогдан олинади.") : L("Снять объявление с продажи?", "Эълон сотувдан олинсинми?"),
                             isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, titleVisibility: .visible, presenting: asked) { a in

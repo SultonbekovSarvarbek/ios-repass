@@ -9,7 +9,7 @@ enum Lang {
 /// A text in the language chosen in the app: Russian or Uzbek.
 func L(_ ru: String, _ uz: String) -> String { Lang.current == "uz" ? uz : ru }
 
-/// Everything that is bought or agreed on happens in the Telegram bot: memberships and meals are services used outside
+/// Everything that is paid for is paid outside the app, and the bill for placing a listing comes from the Telegram bot: memberships and meals are services used outside
 /// the app (App Review Guideline 3.1.3(e)), so the app takes no money itself.
 enum Links {
     static let bot = "https://t.me/repass_uz_bot"
@@ -52,6 +52,7 @@ enum Day {
         return f
     }()
     static func parse(_ s: String?) -> Date? { s.flatMap(iso.date(from:)) }
+    static func code(_ d: Date) -> String { iso.string(from: d) }
     static func text(_ d: Date) -> String {
         let f = DateFormatter()
         f.calendar = calendar; f.timeZone = calendar.timeZone
