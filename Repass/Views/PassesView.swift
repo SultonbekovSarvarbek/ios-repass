@@ -10,7 +10,7 @@ struct PassesView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    BrandBar { RoundButton(icon: "plus", name: L("Следить за сроком", "Муддатни кузатиш")) { editing = Pass() } }
+                    BrandBar { SellBanner(plus: true) }
                     PageTitle(L("Мои абонементы", "Абонементларим"))
                     SellBanner()
                     if account.me?.apple == false {
@@ -29,6 +29,7 @@ struct PassesView: View {
                         }
                     }
                     ForEach(passes.items) { pass in Button { editing = pass } label: { PassCard(pass: pass) }.buttonStyle(.plain) }
+                    if !passes.items.isEmpty { Button(L("Добавить напоминание", "Эслатма қўшиш")) { editing = Pass() }.font(.app(.headline)).padding(.vertical, 10) }
                 }.padding(.horizontal, 16).padding(.bottom, 24)
             }
             .mainPage()

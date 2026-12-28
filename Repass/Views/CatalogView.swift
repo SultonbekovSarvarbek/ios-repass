@@ -153,6 +153,7 @@ struct Offline: View {
 struct ClubTag: View {
     let club: String
     var verified = false
+    var lines = 1
     var body: some View {
         HStack(spacing: 7) {
             Group {
@@ -160,7 +161,7 @@ struct ClubTag: View {
                 else if Names.clubs[club] != nil { Image("club-\(club)").resizable().scaledToFill() }
                 else { Color.line }
             }.frame(width: 24, height: 24).clipShape(.circle).accessibilityHidden(true)
-            Text(Names.club(club)).font(.app(.subheadline).weight(.semibold)).lineLimit(1)
+            Text(Names.club(club)).font(.app(.subheadline).weight(.semibold)).lineLimit(lines)
             if verified {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark").font(.system(size: 7, weight: .black)).foregroundStyle(Color.ink).frame(width: 15, height: 15).background(Color.lime, in: .circle)

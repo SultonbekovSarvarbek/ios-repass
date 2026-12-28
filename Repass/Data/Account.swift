@@ -18,6 +18,7 @@ struct Me: Decodable, Equatable {
 struct SellRules: Decodable, Equatable {
     let fee: Int, shotRequired: Bool, cities: [String], max: Int, descMax: Int
     let commission: Int, installmentFee: Int  // percent of a safe deal; sums when paid month by month
+    let instagram: String?  // sellers are asked to follow it
     let autoPrice: Bool  // 1Fit's price is the recommended one, the seller does not name it
     /// The seller names their own price; buyers see it with the commission. Counted as on the server.
     func shown(_ own: Int) -> Int { own + (own * commission + 50) / 100 }
@@ -28,7 +29,7 @@ struct Uploaded: Decodable {
     struct Read: Decodable { let endDate: String?, freezeDays: Int?, bonusDays: Int? }
     let fileId: String, sig: String, read: Read?
 }
-struct Advice: Decodable { let recommended: Int, saving: Int }
+struct Advice: Decodable { let recommended: Int, saving: Int, fitTotal: Int? }
 /// A listing just sent, or its bill asked for again. `billed`: the bill is in the chat with the bot.
 struct Placed: Decodable {
     let id: Int, unpaid: Bool?, billed: Bool?
